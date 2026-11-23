@@ -41,7 +41,6 @@ updates:
           - 'minor'
           - 'patch'
     ignore:
-      - dependency-name: '@nuxt/kit'
       - dependency-name: 'next'
         update-types: ['version-update:semver-major']
     allow:
@@ -89,7 +88,6 @@ updates:
           - 'minor'
           - 'patch'
     ignore:
-      - dependency-name: '@nuxt/kit'
       - dependency-name: 'next'
         update-types: ['version-update:semver-major']
     allow:
@@ -98,6 +96,7 @@ updates:
 
   - package-ecosystem: 'docker'
     directory: '/'
+    target-branch: 'dev-frontend'
     schedule:
       interval: 'weekly'
       day: 'monday'
@@ -106,3 +105,30 @@ updates:
     labels:
       - 'docker'
       - 'security'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+    groups:
+      docker-base-images:
+        patterns:
+          - '*'
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    target-branch: 'dev-frontend'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '09:00'
+      timezone: 'Africa/Lagos'
+    open-pull-requests-limit: 5
+    labels:
+      - 'ci'
+      - 'dependencies'
+    commit-message:
+      prefix: 'ci'
+      include: 'scope'
+    groups:
+      github-actions:
+        patterns:
+          - '*'
