@@ -142,6 +142,13 @@ the app actually hits them.
 - Three consecutive failing runs open a `🚨 AFRAMP production uptime alert` issue; the first healthy run closes it.
 - The failure count is kept in the Actions cache under `uptime-monitor-state-<run_id>-<run_attempt>`.
 
+**Required labels:** The outage issue is labelled with these. GitHub rejects issue creation (HTTP 422) when a label doesn't exist, so the workflow creates any missing label before it opens the issue (its `issues: write` permission covers this). If a label still can't be created or applied, the issue opens without labels rather than not at all.
+
+| Label    | Color     | Description                            |
+| -------- | --------- | -------------------------------------- |
+| `bug`    | `#d73a4a` | Something isn't working                |
+| `uptime` | `#b60205` | Production uptime / availability alert |
+
 **Monitored URL:** `https://app.aframp.com` by default. Set the `PRODUCTION_URL` repository variable (Settings → Secrets and variables → Actions → Variables, no trailing slash) to monitor another origin, such as the Vercel production URL, without a code change.
 
 **Prerequisite:** The monitored domain must resolve to the production deployment. For `app.aframp.com` that means adding it under the Vercel project's Domains and creating the DNS record Vercel asks for (see the `aframp.com` DNS provider). If the domain does not resolve, every run fails.
