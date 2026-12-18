@@ -29,6 +29,15 @@ const BANKS: { name: string; code: string }[] = [
 // Last-good response from Paystack, kept in memory for the lifetime of the server.
 let lastGood: { name: string; code: string }[] | null = null
 
+// #1431: the list rarely changes, so callers (CDN or browser) can reuse a
+// response for an hour and serve a stale one for a day while revalidating,
+// instead of every visit re-fetching Paystack.
+const CACHE_CONTROL = 'public, s-maxage=3600, stale-while-revalidate=86400'
+
+// #1431: Paystack has no documented SLA for this endpoint; without a
+// timeout a slow upstream ties up this function indefinitely.
+const UPSTREAM_TIMEOUT_MS = 5000
+
 function fallbackResponse() {
   const banks = lastGood && lastGood.length > 0 ? lastGood : BANKS
   return NextResponse.json(
@@ -38,7 +47,7 @@ function fallbackResponse() {
       data: banks,
       source: lastGood ? 'cache' : 'fallback',
     },
-    { status: 200 }
+    { status: 200, headers: { 'Cache-Control': CACHE_CONTROL } }
   )
 }
 
@@ -55,6 +64,10 @@ export async function GET() {
     const response = await fetch('https://api.paystack.co/bank?country=nigeria', {
       headers,
       next: { revalidate: 86400 },
+      // A timeout rejects fetch() with a TimeoutError, which the catch
+      // block below handles exactly like any other upstream failure: fall
+      // back to the static list instead of leaving the request hanging.
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     })
 
     if (!response.ok) {
@@ -69,7 +82,10 @@ export async function GET() {
       lastGood = data.data
     }
 
-    return NextResponse.json({ ...data, source: 'paystack' })
+    return NextResponse.json(
+      { ...data, source: 'paystack' },
+      { headers: { 'Cache-Control': CACHE_CONTROL } }
+    )
   } catch (error) {
     console.error('[api/banks] Failed to fetch banks from Paystack:', error)
     return fallbackResponse()
