@@ -18,7 +18,9 @@ export function Pricing() {
     setCountry(inferCountryFromLocale())
   }, [])
 
-  const selected = countryPricing.find((c) => c.code === country) ?? countryPricing[0]
+  // #1432: countryPricing is a fixed, non-empty literal array, so index 0
+  // is provably always defined as the final fallback.
+  const selected = countryPricing.find((c) => c.code === country) ?? countryPricing[0]!
 
   return (
     <section id="pricing" className="bg-mint dark:bg-band px-6 py-24">
