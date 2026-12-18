@@ -93,6 +93,14 @@ export interface RequestOptions {
   signal?: AbortSignal
   /** Sent as `Idempotency-Key` so the backend can dedupe retries of one intent. */
   idempotencyKey?: string
+  /**
+   * #1433: a backend field rename/removal is cast straight to the caller's
+   * TypeScript type today and fails silently deep in the UI instead of at
+   * the boundary. When given, this runs against the parsed response body —
+   * throw (any message) on a shape mismatch, and `request` wraps it as a
+   * clear `ApiError`.
+   */
+  validate?: (value: unknown) => void
 }
 
 /**
@@ -138,7 +146,7 @@ export async function withIdempotencyKey<T>(
 
 /** Exported for tests: the single fetch wrapper every `api.*` call funnels through. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, token, signal, idempotencyKey } = options
+  const { method = 'GET', body, token, signal, idempotencyKey, validate } = options
 
   let response: Response
   try {
@@ -189,5 +197,19 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError(message, response.status, code, field)
   }
 
-  return text ? parseWithBigInts<T>(text) : (undefined as T)
+  const parsed = text ? parseWithBigInts<T>(text) : (undefined as T)
+
+  if (validate) {
+    try {
+      validate(parsed)
+    } catch (cause) {
+      throw new ApiError(
+        cause instanceof Error ? cause.message : 'Unexpected response shape from the server.',
+        response.status,
+        'INVALID_RESPONSE_SHAPE'
+      )
+    }
+  }
+
+  return parsed
 }

@@ -21,7 +21,7 @@ describe('sitemap.xml', () => {
       '/login',
       '/signup',
     ])
-    expect(entries[0].priority).toBe(1)
+    expect(entries[0]!.priority).toBe(1)
   })
 })
 

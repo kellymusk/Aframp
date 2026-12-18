@@ -21,7 +21,7 @@ describe('detectWithdrawalChanges', () => {
       ['a', 'success'],
       ['b', 'failure'],
     ])
-    expect(notices[1].body).toContain('Invalid account')
+    expect(notices[1]!.body).toContain('Invalid account')
   })
 
   it('ignores unchanged, still-active and previously-unseen withdrawals', () => {
