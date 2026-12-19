@@ -1,41 +1,25 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { safeSessionStorage } from '@/lib/safe-storage'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useSession } from '@/components/session-provider'
 import { isOffline } from '@/lib/api'
+import { safeSessionStorage } from '@/lib/safe-storage'
 import { CHALLENGE_SESSION_KEY } from '@/lib/otp-challenge'
-import { PRIVACY_PATH, TERMS_PATH, TERMS_VERSION } from '@/lib/legal'
-import { Checkbox } from '@/components/ui/checkbox'
-
-import { getPasswordStrength, isCommonPassword } from '@/lib/password-strength'
-import { PasswordInput } from '@/components/ui/password-input'
+import { TERMS_VERSION } from '@/lib/legal'
 import { AuthHeader } from '@/components/brand/auth-header'
-import {
-  DEFAULT_PHONE_COUNTRY,
-  PHONE_COUNTRIES,
-  getPhoneCountry,
-  normalizePhone,
-} from '@/lib/phone'
+import { DEFAULT_PHONE_COUNTRY, getPhoneCountry, normalizePhone } from '@/lib/phone'
+import { isCommonPassword } from '@/lib/password-strength'
+import { SignupFields } from '@/components/auth/signup-fields'
+import { ConsentCheckbox } from '@/components/auth/consent-checkbox'
 
 const MIN_PASSWORD_LENGTH = 8
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-const STRENGTH_COLOR = [
-  'bg-destructive',
-  'bg-destructive',
-  'bg-yellow-500',
-  'bg-green-500',
-  'bg-green-600',
-]
 
 export default function SignupPage() {
   const { session, ready, signUp } = useSession()
@@ -47,7 +31,6 @@ export default function SignupPage() {
   const [phone, setPhone] = useState('')
   const [countryCode, setCountryCode] = useState(DEFAULT_PHONE_COUNTRY.code)
   const country = getPhoneCountry(countryCode)
-  const strength = getPasswordStrength(password)
   const [error, setError] = useState<string | null>(null)
   const [emailError, setEmailError] = useState<string | null>(null)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
@@ -142,136 +125,28 @@ export default function SignupPage() {
           </Alert>
         )}
 
-        <div className="space-y-2">
-          <Label htmlFor="name">Business name</Label>
-          <Input
-            id="name"
-            autoComplete="organization"
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
+        <SignupFields
+          name={name}
+          onNameChange={setName}
+          email={email}
+          onEmailChange={(value) => {
+            setEmail(value)
+            if (emailError) setEmailError(null)
+          }}
+          emailError={emailError}
+          phone={phone}
+          onPhoneChange={setPhone}
+          countryCode={countryCode}
+          onCountryCodeChange={setCountryCode}
+          country={country}
+          password={password}
+          onPasswordChange={setPassword}
+          confirmPassword={confirmPassword}
+          onConfirmPasswordChange={setConfirmPassword}
+          minPasswordLength={MIN_PASSWORD_LENGTH}
+        />
 
-        <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            required
-            aria-invalid={emailError ? true : undefined}
-            aria-describedby={emailError ? 'email-error' : undefined}
-            value={email}
-            onChange={(event) => {
-              setEmail(event.target.value)
-              if (emailError) setEmailError(null)
-            }}
-          />
-          {emailError && (
-            <p id="email-error" className="text-destructive text-xs">
-              {emailError}
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="phone">Phone number</Label>
-          <div className="flex gap-2">
-            <select
-              aria-label="Country"
-              value={countryCode}
-              onChange={(event) => setCountryCode(event.target.value)}
-              className="border-input bg-background h-9 shrink-0 rounded-md border px-2 text-sm"
-            >
-              {PHONE_COUNTRIES.map((option) => (
-                <option key={option.code} value={option.code}>
-                  {option.code} +{option.dialCode}
-                </option>
-              ))}
-            </select>
-            <Input
-              id="phone"
-              type="tel"
-              autoComplete="tel"
-              placeholder={country.example}
-              required
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-            />
-          </div>
-          <p className="text-muted-foreground text-xs">
-            We&apos;ll text you a code to verify it — every sign-in after this uses it too.
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
-          <PasswordInput
-            id="password"
-            autoComplete="new-password"
-            required
-            minLength={MIN_PASSWORD_LENGTH}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-          {password ? (
-            <div aria-live="polite" className="space-y-1">
-              <div className="flex gap-1" aria-hidden>
-                {[1, 2, 3, 4].map((segment) => (
-                  <div
-                    key={segment}
-                    className={`h-1 flex-1 rounded-full ${
-                      strength.score >= segment ? STRENGTH_COLOR[strength.score] : 'bg-muted'
-                    }`}
-                  />
-                ))}
-              </div>
-              <p className="text-muted-foreground text-xs">
-                Strength: {strength.label}
-                {strength.isCommon && ' — this is a very common password'}
-              </p>
-            </div>
-          ) : (
-            <p className="text-muted-foreground text-xs">
-              At least {MIN_PASSWORD_LENGTH} characters. Mix letters, numbers and symbols.
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="confirm-password">Confirm password</Label>
-          <PasswordInput
-            id="confirm-password"
-            autoComplete="new-password"
-            required
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-          />
-          {confirmPassword && confirmPassword !== password && (
-            <p className="text-destructive text-xs">Passwords don&apos;t match.</p>
-          )}
-        </div>
-
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="accept-terms"
-            checked={acceptedTerms}
-            onCheckedChange={(checked) => setAcceptedTerms(checked === true)}
-            className="mt-0.5"
-          />
-          <Label htmlFor="accept-terms" className="text-muted-foreground text-sm font-normal">
-            I agree to the{' '}
-            <Link href={TERMS_PATH} className="text-primary font-medium hover:underline">
-              terms of service
-            </Link>{' '}
-            and the{' '}
-            <Link href={PRIVACY_PATH} className="text-primary font-medium hover:underline">
-              privacy policy
-            </Link>
-            .
-          </Label>
-        </div>
+        <ConsentCheckbox checked={acceptedTerms} onCheckedChange={setAcceptedTerms} />
 
         <Button type="submit" size="lg" disabled={submitting} className="mt-2">
           {submitting ? 'Creating account…' : 'Create account'}

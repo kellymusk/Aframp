@@ -1,20 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { ErrorState } from '@/components/ui/error-state'
 import { EmptyStateIllustration } from '@/components/ui/empty-state-illustration'
@@ -28,36 +18,15 @@ import {
   searchRefunds,
 } from '@/lib/transaction-filters'
 import { useAuthenticatedSession } from '@/components/session-provider'
-import { formatDateTime } from '@/lib/format-date'
-import { PAYMENT_STATUS_LABEL, paymentStatusVariant } from '@/lib/payment-status'
-import { downloadCsv, toCsv } from '@/lib/csv'
-
-const EXPLORER_BASE = `https://stellar.expert/explorer/${
-  process.env.NEXT_PUBLIC_STELLAR_NETWORK === 'PUBLIC' ? 'public' : 'testnet'
-}/tx`
+import { PAYMENT_STATUS_LABEL } from '@/lib/payment-status'
+import { DebouncedSearchInput } from '@/components/transactions/debounced-search-input'
+import { TransactionList } from '@/components/transactions/transaction-list'
+import { RefundDialog } from '@/components/transactions/refund-dialog'
+import { ExportCsvButton } from '@/components/transactions/export-csv-button'
 
 const STATUS_LABEL = PAYMENT_STATUS_LABEL
 
 const FILTERABLE_STATUSES: PaymentStatus[] = ['detected', 'verified', 'confirmed', 'failed']
-
-function DebouncedSearchInput({ onSearch }: { onSearch: (query: string) => void }) {
-  const [query, setQuery] = useState('')
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => onSearch(query), 250)
-    return () => window.clearTimeout(timeout)
-  }, [onSearch, query])
-
-  return (
-    <Input
-      id="transaction-search"
-      type="search"
-      placeholder="Hash, wallet, payment ID, recipient, or asset"
-      value={query}
-      onChange={(event) => setQuery(event.target.value)}
-    />
-  )
-}
 
 export default function TransactionsPage() {
   const { token } = useAuthenticatedSession()
@@ -187,20 +156,14 @@ export default function TransactionsPage() {
     return filterByDateRange(searched, fromDate, toDate)
   }, [refunds, searchQuery, fromDate, toDate])
 
-  const exportCsv = () => {
-    const csv = toCsv(
-      ['Date', 'Amount', 'Asset', 'Status', 'Transaction hash', 'From wallet'],
-      filteredPayments.map((payment) => [
-        payment.created_at,
-        formatStroops(payment.amount_stroops).replace(/,/g, ''),
-        payment.asset,
-        STATUS_LABEL[payment.status] ?? payment.status,
-        payment.tx_hash,
-        payment.wallet_address,
-      ])
-    )
-    downloadCsv(`aframp-payments-${new Date().toISOString().slice(0, 10)}.csv`, csv)
-  }
+  const closeRefundDialog = useCallback(() => {
+    setRefundDialogOpen(false)
+    setRefundTarget(null)
+    setRefundAmount('')
+    setRefundRecipient('')
+    setRefundReason('')
+    setRefundFormError(null)
+  }, [])
 
   if (error)
     return (
@@ -226,12 +189,7 @@ export default function TransactionsPage() {
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold tracking-tight">Payments</h1>
-          {filteredPayments.length > 0 && (
-            <Button type="button" variant="outline" size="sm" onClick={exportCsv}>
-              <Download className="size-4" aria-hidden />
-              Export CSV
-            </Button>
-          )}
+          {filteredPayments.length > 0 && <ExportCsvButton payments={filteredPayments} />}
         </div>
         {refundNotice && (
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
@@ -293,117 +251,34 @@ export default function TransactionsPage() {
           </p>
         </div>
       ) : (
-        <ul className="border-hairline mt-6 divide-y">
-          {filteredPayments.map((payment) => (
-            <li key={payment.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0 space-y-1">
-                <p className="text-base font-bold tabular-nums text-white">
-                  {formatStroops(payment.amount_stroops)} {payment.asset}
-                </p>
-                <p className="text-dim text-xs">
-                  {formatDateTime(payment.created_at)} ·{' '}
-                  <a
-                    href={`${EXPLORER_BASE}/${payment.tx_hash}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-bright underline underline-offset-2"
-                  >
-                    Receipt
-                  </a>
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {payment.status === 'confirmed' && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-dim"
-                    onClick={() => openRefundDialog(payment)}
-                    disabled={refundingId === payment.id}
-                  >
-                    {refundingId === payment.id ? 'Refunding…' : 'Refund'}
-                  </Button>
-                )}
-                <Badge
-                  variant={paymentStatusVariant(payment.status)}
-                  role="status"
-                  aria-live="polite"
-                  aria-label={`Payment status: ${STATUS_LABEL[payment.status] ?? payment.status}`}
-                >
-                  {STATUS_LABEL[payment.status] ?? payment.status}
-                </Badge>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <TransactionList
+          payments={filteredPayments}
+          refundingId={refundingId}
+          onRefund={openRefundDialog}
+        />
       )}
 
-      <Dialog
+      <RefundDialog
         open={refundDialogOpen}
         onOpenChange={(open) => {
-          setRefundDialogOpen(open)
-          if (!open) {
-            setRefundTarget(null)
-            setRefundAmount('')
-            setRefundRecipient('')
-            setRefundReason('')
-            setRefundFormError(null)
+          if (open) {
+            setRefundDialogOpen(true)
+          } else {
+            closeRefundDialog()
           }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Refund payment</DialogTitle>
-            <DialogDescription>
-              Enter the refund amount and recipient for this confirmed payment.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleRefund} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="refund-amount">Refund amount</Label>
-              <Input
-                id="refund-amount"
-                type="text"
-                inputMode="decimal"
-                placeholder={`Up to ${formatStroops(refundTarget?.amount_stroops ?? 0n)} ${refundTarget?.asset ?? ''}`}
-                value={refundAmount}
-                onChange={(event) => setRefundAmount(event.target.value)}
-                aria-invalid={Boolean(refundFormError)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="refund-recipient">Recipient address</Label>
-              <Input
-                id="refund-recipient"
-                type="text"
-                value={refundRecipient}
-                onChange={(event) => setRefundRecipient(event.target.value)}
-                aria-invalid={Boolean(refundFormError)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="refund-reason">Reason (optional)</Label>
-              <Textarea
-                id="refund-reason"
-                value={refundReason}
-                onChange={(event) => setRefundReason(event.target.value)}
-                rows={3}
-                placeholder="Customer requested a refund"
-              />
-            </div>
-            {refundFormError && <p className="text-sm text-destructive">{refundFormError}</p>}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setRefundDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={refundingId !== null || !refundTarget}>
-                {refundingId === refundTarget?.id ? 'Refunding…' : 'Confirm refund'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        target={refundTarget}
+        amount={refundAmount}
+        onAmountChange={setRefundAmount}
+        recipient={refundRecipient}
+        onRecipientChange={setRefundRecipient}
+        reason={refundReason}
+        onReasonChange={setRefundReason}
+        formError={refundFormError}
+        refundingId={refundingId}
+        onSubmit={handleRefund}
+        onCancel={closeRefundDialog}
+      />
 
       <section className="mt-8 space-y-3">
         <div>
