@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { WalletSidebar } from '@/components/wallet/wallet-sidebar'
 import { Toaster } from 'sonner'
+import { useTranslations } from 'next-intl'
 import { useSession } from '@/components/session-provider'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { DarkScopeContext } from '@/components/dark-scope'
@@ -21,6 +22,7 @@ function safeNextPath(pathname: string | null): string | null {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { session, ready } = useSession()
+  const t = useTranslations('appShell')
   const router = useRouter()
   const pathname = usePathname()
   // Admin pages bring their own navigation.
@@ -70,7 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
       >
-        Skip to main content
+        {t('skipToContent')}
       </a>
       {isOffline && (
         <div
@@ -78,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           aria-live="polite"
           className="bg-amber-500 px-4 py-2 text-center text-sm font-medium text-black"
         >
-          You&apos;re offline. Some features may be unavailable until your connection returns.
+          {t('offline')}
         </div>
       )}
       <SessionExpiryWarning expiresAt={session.expiresAt} />
