@@ -52,7 +52,11 @@ describe('QuickConvert', () => {
 
     // Should only render 5 list items
     const listItems = screen.getAllByRole('link')
-    expect(listItems).toHaveLength(6) // 5 requests + 1 "New charge" button
+    expect(listItems).toHaveLength(7) // 5 requests + "View all" + "New charge" button
+    expect(screen.getByRole('link', { name: /view all \(5 more\)/i })).toHaveAttribute(
+      'href',
+      '/transactions'
+    )
   })
 
   it('navigation links point to correct routes', () => {
