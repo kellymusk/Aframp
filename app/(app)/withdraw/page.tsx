@@ -2,15 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
-import { NativeSelect } from '@/components/ui/native-select'
 import type { WithdrawalConfirmation } from '@/components/withdraw/confirm-withdrawal-dialog'
+import { WithdrawKycGate } from '@/components/withdraw/withdraw-kyc-gate'
+import { WithdrawForm } from '@/components/withdraw/withdraw-form'
+import { WithdrawNotices } from '@/components/withdraw/withdraw-notices'
+import { RecentWithdrawals } from '@/components/withdraw/recent-withdrawals'
 import { api, ApiError, type Balance, type Withdrawal, type WithdrawalStatus } from '@/lib/api'
 import { formatStroops, parseAmountToStroops } from '@/lib/money'
 import { useAuthenticatedSession, useSession } from '@/components/session-provider'
@@ -21,8 +19,7 @@ import {
   validateWithdrawal,
   type WithdrawalAsset,
 } from '@/lib/withdraw'
-import { NIGERIA_BANKS, getAccountNumberRule, type Bank } from '@/lib/banks'
-import { formatDateTime } from '@/lib/format-date'
+import { NIGERIA_BANKS, type Bank } from '@/lib/banks'
 import {
   detectWithdrawalChanges,
   hasActiveWithdrawal,
@@ -41,20 +38,6 @@ const ConfirmWithdrawalDialog = dynamic(
   { ssr: false }
 )
 
-const STATUS_LABEL: Record<WithdrawalStatus, string> = {
-  pending: 'Pending',
-  processing: 'Processing',
-  completed: 'Paid out',
-  failed: 'Failed',
-}
-
-const STATUS_VARIANT: Record<WithdrawalStatus, 'default' | 'secondary' | 'destructive'> = {
-  pending: 'secondary',
-  processing: 'secondary',
-  completed: 'default',
-  failed: 'destructive',
-}
-
 const PAGE_SIZE = 20
 const POLL_INTERVAL_MS = 10_000
 
@@ -71,9 +54,6 @@ export default function WithdrawPage() {
   const [submitting, setSubmitting] = useState(false)
   const [notices, setNotices] = useState<WithdrawalNotice[]>([])
   const [nigeriaBanks, setNigeriaBanks] = useState<Bank[]>(NIGERIA_BANKS)
-  const bankName = (code: string) =>
-    (asset === 'cNGN' ? nigeriaBanks : getBankOptions(asset)).find((bank) => bank.code === code)
-      ?.name ?? code
   const [banksLoading, setBanksLoading] = useState(false)
 
   useEffect(() => {
@@ -191,7 +171,6 @@ export default function WithdrawPage() {
 
   const withdrawableAssets = useMemo(() => getWithdrawableAssets(balances ?? []), [balances])
   const config = getWithdrawalAssetConfig(asset)
-  const accountRule = getAccountNumberRule(config.country, bankCode)
   const available = balances?.find((balance) => balance.asset === asset)?.available ?? 0n
   const stroops = parseAmountToStroops(amount)
 
@@ -277,27 +256,7 @@ export default function WithdrawPage() {
   }
 
   if (me && me.kyc_status !== 'approved') {
-    return (
-      <div>
-        <header>
-          <h1 className="text-2xl font-bold tracking-tight">Cash out</h1>
-        </header>
-
-        <div className="mt-6 max-w-xl space-y-5">
-          <Alert>
-            <AlertDescription>
-              {me.kyc_status === 'pending'
-                ? 'Your identity verification is still being reviewed. You can cash out once it is approved.'
-                : 'Verify your identity before you can cash out.'}
-            </AlertDescription>
-          </Alert>
-
-          <Button asChild>
-            <Link href="/kyc">Complete verification</Link>
-          </Button>
-        </div>
-      </div>
-    )
+    return <WithdrawKycGate kycStatus={me.kyc_status} />
   }
 
   return (
@@ -310,26 +269,10 @@ export default function WithdrawPage() {
       </header>
 
       <div className="mt-6 max-w-xl space-y-5">
-        {notices.map((notice) => (
-          <Alert
-            key={notice.id}
-            role="status"
-            variant={notice.kind === 'failure' ? 'destructive' : 'default'}
-          >
-            <AlertDescription className="flex items-start justify-between gap-3">
-              <span>
-                <strong>{notice.title}.</strong> {notice.body}
-              </span>
-              <button
-                type="button"
-                className="shrink-0 text-xs underline"
-                onClick={() => setNotices((current) => current.filter((n) => n.id !== notice.id))}
-              >
-                Dismiss
-              </button>
-            </AlertDescription>
-          </Alert>
-        ))}
+        <WithdrawNotices
+          notices={notices}
+          onDismiss={(id) => setNotices((current) => current.filter((n) => n.id !== id))}
+        />
 
         {withdrawableAssets.length === 0 && (
           <Alert>
@@ -340,110 +283,23 @@ export default function WithdrawPage() {
           </Alert>
         )}
 
-        <form
+        <WithdrawForm
+          asset={asset}
+          amount={amount}
+          bankCode={bankCode}
+          accountNumber={accountNumber}
+          available={available}
+          withdrawableAssets={withdrawableAssets}
+          banks={asset === 'cNGN' ? nigeriaBanks : getBankOptions(asset)}
+          banksLoading={banksLoading}
+          submitting={submitting}
+          error={shownError}
+          onAssetChange={selectAsset}
+          onAmountChange={setAmount}
+          onBankCodeChange={setBankCode}
+          onAccountNumberChange={setAccountNumber}
           onSubmit={submit}
-          className="bg-panel border-hairline flex flex-col gap-4 rounded-2xl border p-5"
-        >
-          {shownError && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {shownError === 'backend-down'
-                  ? "We can't connect to the payment server right now. Please try again in a moment."
-                  : shownError}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {withdrawableAssets.length > 1 && (
-            <div className="space-y-2">
-              <Label htmlFor="asset">Asset</Label>
-              <NativeSelect
-                id="asset"
-                value={asset}
-                placeholder="Choose an asset"
-                onValueChange={(value) => selectAsset(value as WithdrawalAsset)}
-              >
-                {withdrawableAssets.map((withdrawable) => (
-                  <option key={withdrawable} value={withdrawable}>
-                    {withdrawable}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="amount">Amount ({asset})</Label>
-              <button
-                type="button"
-                className="text-brand text-xs font-semibold hover:underline disabled:opacity-50"
-                disabled={available === 0n}
-                onClick={() =>
-                  // Round down to the smallest unit the bank can pay out.
-                  setAmount(
-                    formatStroops(available - (available % config.minimumPrecisionStroops)).replace(
-                      /,/g,
-                      ''
-                    )
-                  )
-                }
-              >
-                Max
-              </button>
-            </div>
-            <Input
-              id="amount"
-              inputMode="decimal"
-              placeholder="0.00"
-              value={amount}
-              disabled={available === 0n}
-              onChange={(event) => setAmount(event.target.value)}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="bank">Bank</Label>
-            <NativeSelect
-              id="bank"
-              value={bankCode}
-              placeholder={banksLoading ? 'Loading banks…' : 'Choose your bank'}
-              onValueChange={setBankCode}
-              disabled={available === 0n || banksLoading}
-            >
-              {(asset === 'cNGN' ? nigeriaBanks : getBankOptions(asset)).map((bank) => (
-                <option key={bank.code} value={bank.code}>
-                  {bank.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="account">Account number</Label>
-            <Input
-              id="account"
-              inputMode="numeric"
-              maxLength={accountRule.maxLength}
-              placeholder={
-                accountRule.minLength === accountRule.maxLength
-                  ? `${accountRule.minLength}-digit account number`
-                  : `${accountRule.minLength}–${accountRule.maxLength}-digit reference`
-              }
-              value={accountNumber}
-              disabled={available === 0n || !bankCode}
-              onChange={(event) =>
-                setAccountNumber(
-                  event.target.value.replace(/\D/g, '').slice(0, accountRule.maxLength)
-                )
-              }
-            />
-          </div>
-
-          <Button type="submit" disabled={submitting || available === 0n}>
-            {submitting ? 'Submitting…' : 'Cash out'}
-          </Button>
-        </form>
+        />
 
         {confirmation && (
           <ConfirmWithdrawalDialog
@@ -454,49 +310,13 @@ export default function WithdrawPage() {
           />
         )}
 
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold tracking-tight">Recent cash-outs</h2>
-          {withdrawals.length === 0 ? (
-            <p className="text-dim text-sm">No cash-outs yet.</p>
-          ) : (
-            <ul className="space-y-2">
-              {withdrawals.map((withdrawal) => (
-                <li
-                  key={withdrawal.id}
-                  className="bg-panel border-hairline flex items-center justify-between gap-3 rounded-xl border p-4"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium">
-                      {formatStroops(withdrawal.amount_stroops)} {withdrawal.asset}
-                    </p>
-                    <p className="text-dim text-xs">
-                      {formatDateTime(withdrawal.created_at)}
-                      {withdrawal.bank_code && ` · ${bankName(withdrawal.bank_code)}`}
-                      {withdrawal.account_number && ` ••••${withdrawal.account_number.slice(-4)}`}
-                    </p>
-                    {withdrawal.status === 'failed' && withdrawal.failure_reason && (
-                      <p className="text-neg mt-1 text-xs">{withdrawal.failure_reason}</p>
-                    )}
-                  </div>
-                  <Badge variant={STATUS_VARIANT[withdrawal.status]} className="shrink-0">
-                    {STATUS_LABEL[withdrawal.status]}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-          {hasMore && (
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={loadMore}
-              disabled={loadingMore}
-            >
-              {loadingMore ? 'Loading…' : 'Load more'}
-            </Button>
-          )}
-        </section>
+        <RecentWithdrawals
+          withdrawals={withdrawals}
+          banks={asset === 'cNGN' ? nigeriaBanks : getBankOptions(asset)}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
+        />
       </div>
     </div>
   )
