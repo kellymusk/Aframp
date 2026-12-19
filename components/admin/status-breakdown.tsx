@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import type { StatusCount } from '@/lib/api'
+import { APP_LOCALE } from '@/lib/locale'
 
 type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline'
 
@@ -32,7 +33,7 @@ export function StatusBreakdown({ title, items }: StatusBreakdownProps) {
                 {item.status}
               </Badge>
               <span className="text-sm font-semibold tabular-nums">
-                {item.count.toLocaleString('en-NG')}
+                {item.count.toLocaleString(APP_LOCALE)}
               </span>
             </li>
           ))}
