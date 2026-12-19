@@ -76,4 +76,11 @@ describe('CSP nonce proxy (#632)', () => {
     expect(policy).toContain('camera=(self)')
     expect(policy).not.toContain('camera=()')
   })
+
+  // #1428
+  it('sets Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy to same-origin', async () => {
+    const res = await proxy(makeRequest('/'))
+    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin')
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin')
+  })
 })
