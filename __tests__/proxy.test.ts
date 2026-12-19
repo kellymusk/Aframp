@@ -83,4 +83,42 @@ describe('CSP nonce proxy (#632)', () => {
     expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin')
     expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin')
   })
+
+  // #1430
+  describe('CSP violation reporting', () => {
+    const originalDsn = process.env.NEXT_PUBLIC_SENTRY_DSN
+
+    afterEach(() => {
+      if (originalDsn === undefined) delete process.env.NEXT_PUBLIC_SENTRY_DSN
+      else process.env.NEXT_PUBLIC_SENTRY_DSN = originalDsn
+    })
+
+    it('adds no reporting directive or header when no DSN is set', async () => {
+      delete process.env.NEXT_PUBLIC_SENTRY_DSN
+      const res = await proxy(makeRequest('/'))
+      const csp = res.headers.get('content-security-policy') ?? ''
+      expect(csp).not.toContain('report-uri')
+      expect(csp).not.toContain('report-to')
+      expect(res.headers.get('reporting-endpoints')).toBeNull()
+    })
+
+    it('adds report-uri, report-to, and a matching Reporting-Endpoints header when a DSN is set', async () => {
+      process.env.NEXT_PUBLIC_SENTRY_DSN = 'https://abc123@o456.ingest.sentry.io/789'
+      const res = await proxy(makeRequest('/'))
+      const csp = res.headers.get('content-security-policy') ?? ''
+      const expectedUri = 'https://o456.ingest.sentry.io/api/789/security/?sentry_key=abc123'
+
+      expect(csp).toContain(`report-uri ${expectedUri}`)
+      expect(csp).toContain('report-to csp-endpoint')
+      expect(res.headers.get('reporting-endpoints')).toBe(`csp-endpoint="${expectedUri}"`)
+    })
+
+    it('adds no reporting directive when the DSN is malformed', async () => {
+      process.env.NEXT_PUBLIC_SENTRY_DSN = 'not-a-valid-dsn'
+      const res = await proxy(makeRequest('/'))
+      const csp = res.headers.get('content-security-policy') ?? ''
+      expect(csp).not.toContain('report-uri')
+      expect(res.headers.get('reporting-endpoints')).toBeNull()
+    })
+  })
 })
