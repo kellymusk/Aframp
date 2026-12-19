@@ -19,6 +19,14 @@ const POLL_INTERVAL_MS = 3000
 /** Stop polling after this many consecutive failed loads. */
 const MAX_CONSECUTIVE_ERRORS = 3
 
+/** Upper bound for the error backoff delay. */
+const MAX_BACKOFF_MS = 30000
+
+/** Delay before the next poll after `errors` consecutive failures: 6s, 12s, … capped. */
+function errorBackoffMs(errors: number): number {
+  return Math.min(POLL_INTERVAL_MS * 2 ** errors, MAX_BACKOFF_MS)
+}
+
 function secondsUntil(iso: string): number {
   return Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 1000))
 }
@@ -185,36 +193,71 @@ export default function PaymentRequestPage({ params }: { params: Promise<{ id: s
   )
 
   // Poll while the customer hasn't paid yet; stop as soon as it settles.
+  // Polling pauses while the tab is hidden and refreshes immediately when the
+  // tab becomes visible again. Consecutive failures back off exponentially.
   useEffect(() => {
     const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
+    let timer: ReturnType<typeof setTimeout> | undefined
     let consecutiveErrors = 0
+    // Set once the request settles or we give up after repeated errors.
+    let done = false
+    let inFlight = false
+
+    const schedule = (delayMs: number) => {
+      clearTimeout(timer)
+      timer = undefined
+      // While hidden, don't schedule; the visibilitychange handler resumes.
+      if (done || document.hidden) return
+      timer = setTimeout(tick, delayMs)
+    }
 
     const tick = async () => {
+      if (inFlight || done) return
+      inFlight = true
       const next = await load(controller.signal)
+      inFlight = false
       if (controller.signal.aborted) return
 
       if (next) {
         // Successful load — reset the backoff counter.
         consecutiveErrors = 0
-      } else {
-        consecutiveErrors += 1
-        if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
-          // Give up polling and let the user retry manually.
-          setError('backend-down')
+        if (next.status !== 'pending') {
+          done = true
           return
         }
+        schedule(POLL_INTERVAL_MS)
+        return
       }
 
-      if (!next || next.status === 'pending') {
-        timer = setTimeout(tick, POLL_INTERVAL_MS)
+      consecutiveErrors += 1
+      if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+        // Give up polling and let the user retry manually.
+        done = true
+        setError('backend-down')
+        return
       }
+      schedule(errorBackoffMs(consecutiveErrors))
     }
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        clearTimeout(timer)
+        timer = undefined
+        return
+      }
+      // Back in view: refresh right away instead of waiting out the interval.
+      clearTimeout(timer)
+      timer = undefined
+      void tick()
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
     void tick()
 
     return () => {
       controller.abort()
       clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [load])
 
