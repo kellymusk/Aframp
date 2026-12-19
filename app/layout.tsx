@@ -5,6 +5,7 @@ import { Atkinson_Hyperlegible } from 'next/font/google'
 import { ThemeProvider } from '@/components/theme-provider'
 import { SessionProvider } from '@/components/session-provider'
 import { InstallPromptBanner } from '@/components/pwa/install-prompt-banner'
+import { VercelAnalytics } from '@/components/analytics/vercel-analytics'
 import './globals.css'
 
 // The Aframp brand typeface — picked for legibility at small sizes,
@@ -50,6 +51,7 @@ export default async function RootLayout({
         >
           <SessionProvider>{children}</SessionProvider>
           <InstallPromptBanner />
+          <VercelAnalytics />
         </ThemeProvider>
         <script
           nonce={nonce}
