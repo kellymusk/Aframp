@@ -130,16 +130,45 @@ jobs:
             const { owner, repo } = context.repo;
             const { data: issues } = await github.rest.issues.listForRepo({ owner, repo, state: 'open', per_page: 100 });
             const existing = issues.find((issue) => issue.title === title);
-
-            if (!existing) {
-              await github.rest.issues.create({
-                owner,
-                repo,
-                title,
-                body,
-                labels: ['bug', 'uptime'],
-              });
+            if (existing) {
+              core.info(`Outage issue #${existing.number} is already open.`);
+              return;
             }
+
+            // issues.create rejects the whole call (422) if any label is
+            // missing, which would silently swallow the alert. Make sure each
+            // label exists first; see "Required labels" in .github/WORKFLOWS.md.
+            const requiredLabels = [
+              { name: 'bug', color: 'd73a4a', description: "Something isn't working" },
+              { name: 'uptime', color: 'b60205', description: 'Production uptime / availability alert' },
+            ];
+            const labels = [];
+            for (const label of requiredLabels) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: label.name });
+                labels.push(label.name);
+              } catch (err) {
+                if (err.status !== 404) throw err;
+                try {
+                  await github.rest.issues.createLabel({ owner, repo, ...label });
+                  core.info(`Created missing label "${label.name}".`);
+                  labels.push(label.name);
+                } catch (createErr) {
+                  core.warning(`Could not create label "${label.name}" (${createErr.status}); opening the issue without it.`);
+                }
+              }
+            }
+
+            let issue;
+            try {
+              ({ data: issue } = await github.rest.issues.create({ owner, repo, title, body, labels }));
+            } catch (err) {
+              if (err.status !== 422 || labels.length === 0) throw err;
+              // Never let a label problem stop maintainers from being alerted.
+              core.warning(`Creating the issue with labels failed (422: ${err.message}); retrying without labels.`);
+              ({ data: issue } = await github.rest.issues.create({ owner, repo, title, body }));
+            }
+            core.info(`Opened outage issue #${issue.number}: ${issue.html_url}`);
 
       - name: Close outage issue when restored
         if: ${{ !inputs.url && steps.failures.outputs.count == '0' }}
