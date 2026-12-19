@@ -1,5 +1,6 @@
 import { withSentryConfig } from '@sentry/nextjs/config'
 import withBundleAnalyzer from '@next/bundle-analyzer'
+import createNextIntlPlugin from 'next-intl/plugin'
 import { resolveBackendUrl } from './lib/config/backend-url.mjs'
 
 /** @type {import('next').NextConfig} */
@@ -82,4 +83,6 @@ const withAnalyzer = withBundleAnalyzer({
   openAnalyzer: false,
 })
 
-export default withSentryConfig(withAnalyzer(nextConfig))
+const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
+
+export default withNextIntl(withSentryConfig(withAnalyzer(nextConfig)))

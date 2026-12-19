@@ -1,5 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 import { WalletSidebar } from '@/components/wallet/wallet-sidebar'
+import enMessages from '@/messages/en.json'
 import { useSession } from '@/components/session-provider'
 import { useStellarStatus } from '@/hooks/use-stellar-status'
 import { usePathname, useRouter } from 'next/navigation'
@@ -24,7 +26,7 @@ describe('WalletSidebar', () => {
   beforeEach(() => {
     signOut.mockReset()
     replace.mockReset()
-    ;(useRouter as jest.Mock).mockReturnValue({ replace })
+    ;(useRouter as jest.Mock).mockReturnValue({ replace, refresh: jest.fn() })
     ;(useSession as jest.Mock).mockReturnValue({
       session: { token: 't', user_id: 'u', merchant_id: 'm' },
       ready: true,
@@ -41,7 +43,11 @@ describe('WalletSidebar', () => {
 
   async function renderSidebar() {
     await act(async () => {
-      render(<WalletSidebar />)
+      render(
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <WalletSidebar />
+        </NextIntlClientProvider>
+      )
       await Promise.resolve()
     })
   }
