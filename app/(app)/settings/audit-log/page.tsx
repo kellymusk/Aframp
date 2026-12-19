@@ -8,20 +8,8 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { ErrorState } from '@/components/ui/error-state'
 import { EmptyStateIllustration } from '@/components/ui/empty-state-illustration'
 import { api, ApiError, type AuditLogEvent } from '@/lib/api'
+import { formatDateTime } from '@/lib/format-date'
 import { useAuthenticatedSession } from '@/components/session-provider'
-
-function formatWhen(iso?: string | null): string {
-  if (!iso) return 'Unknown time'
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return date.toLocaleString('en-NG', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
 
 function eventTitle(event: AuditLogEvent): string {
   if (event.description?.trim()) return event.description
@@ -128,7 +116,7 @@ export default function AuditLogPage() {
                     <div className="min-w-0 space-y-1">
                       <p className="font-medium text-white">{eventTitle(event)}</p>
                       <p className="text-dim text-xs">
-                        {formatWhen(event.created_at)}
+                        {formatDateTime(event.created_at, 'Unknown time')}
                         {event.ip_address ? ` · IP ${event.ip_address}` : ''}
                       </p>
                     </div>
