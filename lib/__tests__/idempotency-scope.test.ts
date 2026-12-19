@@ -4,10 +4,9 @@ import { ApiError, withIdempotencyKey } from '@/lib/api/shared'
 async function attempt(scope: string, token: string, body: unknown, failure?: unknown) {
   let key = ''
   try {
-    await withIdempotencyKey(scope, token, body, async (idempotencyKey) => {
+    await withIdempotencyKey(scope, token, body, (idempotencyKey) => {
       key = idempotencyKey
-      if (failure) throw failure
-      return 'ok'
+      return failure ? Promise.reject(failure) : Promise.resolve('ok')
     })
   } catch {
     // The failure is the point of the test; only the key matters here.
