@@ -3,8 +3,22 @@ import * as Sentry from '@sentry/nextjs'
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 0,
-  replaysSessionSampleRate: 0.1,
+  // #1429: replaysSessionSampleRate/replaysOnErrorSampleRate alone did
+  // nothing — no replayIntegration was registered, so Session Replay was
+  // never actually recording. Rather than enable 10% random-session
+  // recording in a payments app (wallet addresses, amounts, bank details
+  // visible on screen), this only ever records a session that hit an
+  // error — replaysSessionSampleRate stays 0 — and masks all text/inputs
+  // and blocks all media even then.
+  replaysSessionSampleRate: 0,
   replaysOnErrorSampleRate: 1.0,
+  integrations: [
+    Sentry.replayIntegration({
+      maskAllText: true,
+      maskAllInputs: true,
+      blockAllMedia: true,
+    }),
+  ],
   environment: process.env.NODE_ENV,
   enabled: process.env.NODE_ENV === 'production',
   release: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? 'dev',
