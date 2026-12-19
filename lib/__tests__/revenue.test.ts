@@ -1,5 +1,14 @@
 import { assetsInSeries, buildDailyRevenue } from '@/lib/revenue'
+import { captureError, log } from '@/lib/observability'
 import type { Payment } from '@/lib/api'
+
+jest.mock('@/lib/observability', () => ({
+  captureError: jest.fn(),
+  log: jest.fn(),
+}))
+
+const mockCaptureError = captureError as jest.Mock
+const mockLog = log as jest.Mock
 
 const NOW = new Date('2026-08-15T12:00:00.000Z')
 
@@ -100,12 +109,21 @@ describe('buildDailyRevenue', () => {
       expect(entries[6].totals.XLM).toBe(Number(stroops) / Number(STROOPS_PER_UNIT))
     })
 
+    beforeEach(() => {
+      mockCaptureError.mockClear()
+      mockLog.mockClear()
+    })
+
     it('clamps totals above MAX_SAFE_INTEGER instead of silently rounding', () => {
       const stroops = BigInt(Number.MAX_SAFE_INTEGER) + 1n
       const payments = [payment({ amount_stroops: stroops })]
       const entries = buildDailyRevenue(payments, NOW)
       expect(entries[6].totals.XLM).toBe(
         Number(BigInt(Number.MAX_SAFE_INTEGER)) / Number(STROOPS_PER_UNIT)
+      )
+      expect(mockCaptureError).toHaveBeenCalled()
+      expect(mockCaptureError.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ context: expect.stringContaining('revenue') })
       )
     })
 
@@ -115,6 +133,10 @@ describe('buildDailyRevenue', () => {
       const entries = buildDailyRevenue(payments, NOW)
       expect(entries[6].totals.XLM).toBe(
         Number(BigInt(Number.MAX_SAFE_INTEGER)) / Number(STROOPS_PER_UNIT)
+      )
+      expect(mockCaptureError).toHaveBeenCalled()
+      expect(mockCaptureError.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ context: expect.stringContaining('revenue') })
       )
     })
   })
