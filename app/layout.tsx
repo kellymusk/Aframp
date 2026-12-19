@@ -17,7 +17,10 @@ const atkinson = Atkinson_Hyperlegible({
 })
 
 export const metadata: Metadata = {
-  title: 'Aframp — Pay, Send & Buy Crypto in Africa',
+  title: {
+    default: 'Aframp — Pay, Send & Buy Crypto in Africa',
+    template: '%s · Aframp',
+  },
   description:
     "Buy crypto from as low as 2,000 cNGN. Pay bills, send money, and grow your business with Africa's first stablecoin payment platform.",
   keywords: ['Aframp', 'cNGN', 'Stellar', 'Nigeria', 'crypto', 'payments', 'stablecoin'],

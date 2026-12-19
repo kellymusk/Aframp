@@ -16,6 +16,9 @@ import { useOptionalSession } from '@/components/session-provider'
 /** The backend confirms a deposit within one Horizon poll cycle (60s default). */
 const POLL_INTERVAL_MS = 3000
 
+/** Generic title used before the request loads, on errors, and for invalid ids. */
+const GENERIC_TITLE = 'Payment request · Aframp'
+
 /** Stop polling after this many consecutive failed loads. */
 const MAX_CONSECUTIVE_ERRORS = 3
 
@@ -225,6 +228,19 @@ export default function PaymentRequestPage({ params }: { params: Promise<{ id: s
     const timer = setInterval(() => setRemaining(secondsUntil(request.expires_at)), 1000)
     return () => clearInterval(timer)
   }, [request])
+
+  // Keep the browser tab title in sync with the loaded request. Never include
+  // anything from an unloaded/invalid id, so errors fall back to the generic title.
+  useEffect(() => {
+    const merchant = request?.merchant_name?.trim()
+    document.title = merchant ? `Pay ${merchant} · Aframp` : GENERIC_TITLE
+  }, [request])
+
+  useEffect(() => {
+    return () => {
+      document.title = GENERIC_TITLE
+    }
+  }, [])
 
   if (error && !request) {
     return (
