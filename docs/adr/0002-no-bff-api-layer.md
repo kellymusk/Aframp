@@ -1,6 +1,6 @@
 # ADR-002: Browser-to-Backend Direct API Calls (No BFF Layer)
 
-**Status:** Superseded by [ADR 001: Keep Backend Requests Behind a Same-Origin Proxy](../adr-001-backend-proxy.md)  
+**Status:** Superseded by [ADR 001: Keep Backend Requests Behind a Same-Origin Proxy](./0001-backend-proxy.md)<br>
 **Date:** 2024-01-15  
 **Deciders:** Core engineering team  
 **Ticket / Issue:** [#523](https://github.com/aframp/aframp/issues/523)
@@ -12,7 +12,7 @@
 The application now keeps the backend origin in the server-only `NEXT_API_URL`
 environment variable, with no default. Browser requests use the same-origin
 `/backend/...` path, which Next.js rewrites to that backend. Each environment
-must configure `NEXT_API_URL`; see [ADR 001](../adr-001-backend-proxy.md) for
+must configure `NEXT_API_URL`; see [ADR 001](./0001-backend-proxy.md) for
 the current decision and consequences.
 
 This setup supersedes the direct browser-to-backend decision below.
@@ -37,7 +37,7 @@ The key constraints that influenced that decision:
 2. The frontend had no server-side secrets that needed to be forwarded to the
    backend — all auth tokens originated in the browser after a successful login.
 3. Auth tokens were 24-hour JWTs with no refresh token path; the session
-   lifecycle was managed entirely client-side (`components/session-provider.tsx`).
+   lifecycle was managed entirely client-side.
 4. The application was deployed as a static/standalone Next.js build (Vercel,
    Docker), not as a full Node.js server with persistent runtime state.
 5. No Next.js server-side pages required backend data at render time (all pages
@@ -47,7 +47,7 @@ The key constraints that influenced that decision:
 
 The original decision was **not** to introduce a BFF layer. The browser called
 the Rust/Axum backend directly using `fetch()` with an
-`Authorization: Bearer <token>` header (`lib/api.ts`). There were no Next.js API
+`Authorization: Bearer <token>` header. There were no Next.js API
 routes (`app/api/` did not exist).
 
 The backend's CORS policy allowed requests from the frontend origin
@@ -60,7 +60,7 @@ to match the dev server).
 
 | Option                                | Pros                                                                                                                                                                       | Cons                                                                                                                                                                                                                                                                                                    |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Direct browser → backend (chosen)** | Zero additional latency hop; no duplicated route code; backend is the single source of truth for the API contract; no Next.js server to keep warm or scale for API traffic | CORS must be configured correctly on the backend; bearer token visible to JavaScript (mitigated by localStorage decision, see ADR-004)                                                                                                                                                                  |
+| **Direct browser → backend (chosen)** | Zero additional latency hop; no duplicated route code; backend is the single source of truth for the API contract; no Next.js server to keep warm or scale for API traffic | CORS must be configured correctly on the backend; bearer token visible to JavaScript (mitigated by localStorage decision)                                                                                                                                                                               |
 | BFF via Next.js API Routes            | Hides backend origin from the client; can forward HttpOnly cookies; one origin for all requests (simpler CORS); server-side request coalescing                             | Additional latency for every API call (browser → Next.js → Rust); duplicates all routes; requires a persistent Next.js server (higher hosting cost / cold-start risk on serverless); any bug in the proxy layer becomes an incident; no clear benefit given the existing backend exposes a complete API |
 | GraphQL gateway                       | Single flexible endpoint; per-client field selection                                                                                                                       | Over-engineered for the current API surface (< 10 endpoints); no existing GraphQL schema on the backend; adds a runtime dependency                                                                                                                                                                      |
 
@@ -84,7 +84,7 @@ A BFF is most valuable when:
 The original direct-call decision required the backend to allow the deployed
 frontend URL through its CORS middleware. Browser requests now stay on the
 application origin and are forwarded by the Next.js rewrite; see the current
-setup above and [ADR 001](../adr-001-backend-proxy.md).
+setup above and [ADR 001](./0001-backend-proxy.md).
 
 ## Original Consequences (Historical)
 
@@ -107,8 +107,7 @@ setup above and [ADR 001](../adr-001-backend-proxy.md).
   frontend URL, every API call failed with a CORS preflight error.
 - **Bearer token in JavaScript**: the token was stored in `localStorage` and
   attached to every request by JavaScript. This meant XSS that could run
-  arbitrary script could read the token. See ADR-004 for the token-storage
-  security review.
+  arbitrary script could read the token.
 
 ### Neutral
 
@@ -121,8 +120,5 @@ setup above and [ADR 001](../adr-001-backend-proxy.md).
 
 ## Links
 
-- [`lib/api.ts`](../../lib/api.ts) — typed client wrapping backend calls
-- [`components/session-provider.tsx`](../../components/session-provider.tsx) — JWT lifecycle management
-- [ADR 001: Keep Backend Requests Behind a Same-Origin Proxy](../adr-001-backend-proxy.md) — current backend request setup
-- [ADR-004: CSRF Protection and Token Storage](./0004-csrf-protection.md)
+- [ADR 001: Keep Backend Requests Behind a Same-Origin Proxy](./0001-backend-proxy.md) — current backend request setup
 - [Backends for Frontends — Sam Newman](https://samnewman.io/patterns/architectural/bff/)
