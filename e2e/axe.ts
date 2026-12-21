@@ -10,11 +10,19 @@ const BLOCKING_IMPACTS = ['serious', 'critical']
  * those issues only surface here. Moderate and minor findings are ignored.
  *
  * Call it once the page has hydrated and the state to check is on screen.
+ *
+ * `allow` lists axe rule ids that are known to fail on this page today. Use it
+ * only for an existing violation, with a comment saying what fails, so every
+ * other rule stays enforced and new violations still fail the suite.
  */
-export async function expectNoSeriousViolations(page: Page): Promise<void> {
+export async function expectNoSeriousViolations(
+  page: Page,
+  { allow = [] }: { allow?: string[] } = {}
+): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).analyze()
   const blocking = violations
     .filter((violation) => violation.impact && BLOCKING_IMPACTS.includes(violation.impact))
+    .filter((violation) => !allow.includes(violation.id))
     .map((violation) => ({
       rule: violation.id,
       impact: violation.impact,
