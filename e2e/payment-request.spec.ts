@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectNoSeriousViolations } from './axe'
 
 const requestId = 'e2e-payment-request'
 const paymentRequest = {
@@ -45,6 +46,7 @@ test('creates a payment request and displays its QR code', async ({ page }) => {
     }
     await expect(page.getByTestId('charge-amount')).toHaveText('1', { timeout: 1_000 })
   }).toPass({ timeout: 20_000 })
+  await expectNoSeriousViolations(page)
   await page.getByRole('button', { name: 'Show payment code' }).click()
 
   await expect(page).toHaveURL(new RegExp(`/request/${requestId}$`))
@@ -52,4 +54,5 @@ test('creates a payment request and displays its QR code', async ({ page }) => {
   await expect(
     page.locator('svg', { has: page.locator('title', { hasText: /^Pay / }) })
   ).toBeVisible()
+  await expectNoSeriousViolations(page)
 })
