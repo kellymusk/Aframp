@@ -40,6 +40,31 @@ Aframp/
 
 ---
 
+## Architecture
+
+The Next.js App Router serves pages from `app/`. Client components and hooks call same-origin
+`/api/*` route handlers; those handlers use `lib/` services or external providers. API requests pass
+through middleware for rate limiting.
+
+```mermaid
+flowchart TD
+  Browser[Browser] --> Pages["app/* page routes"]
+  Pages --> UI["components/* and hooks/*"]
+  UI -->|fetch /api/*| Middleware["middleware.ts (API rate limit)"]
+  Middleware --> Handlers["app/api/* route handlers"]
+  Handlers --> Services["lib/* services"]
+  Services --> Providers["Payment gateways, CoinGecko, Stellar"]
+  Handlers -->|JSON response| UI
+  UI --> Wallet["Wallet provider and sessionStorage"]
+```
+
+Wallet connection details are stored in tab-scoped `sessionStorage`; this app does not use a
+session cookie for wallet state. Client data loading uses `fetch` and React hooks rather than SWR.
+The app currently has no `/backend/*` proxy. For route families and implementation details, see the
+[Architecture guide](docs/ARCHITECTURE.md).
+
+---
+
 ## 🚀 Quick Start (5 Minutes)
 
 Get AFRAMP running locally in under 5 minutes with our automated setup script or manual installation.
