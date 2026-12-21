@@ -184,8 +184,9 @@ export default function WithdrawPage() {
   // If the selected asset no longer has a balance (e.g. after a cash-out), fall
   // back to the first asset the merchant can still cash out.
   useEffect(() => {
-    if (withdrawableAssets.length > 0 && !withdrawableAssets.includes(asset)) {
-      selectAsset(withdrawableAssets[0])
+    const first = withdrawableAssets[0]
+    if (first && !withdrawableAssets.includes(asset)) {
+      selectAsset(first)
     }
   }, [withdrawableAssets, asset, selectAsset])
 

@@ -90,7 +90,10 @@ export function buildDailyRevenue(
     days.push({ date: key, label: weekdayLabel(date), totals: {} })
   }
 
-  const earliest = days[0].date
+  // #1432: computed directly rather than days[0].date — the loop above
+  // always pushes exactly 7 entries starting at i=6, but
+  // noUncheckedIndexedAccess types any index read as possibly undefined.
+  const earliest = dateKey(new Date(now.getTime() - 6 * DAY_MS))
 
   for (const payment of payments) {
     if (payment.status !== 'confirmed') continue

@@ -85,7 +85,8 @@ export default function LoginPage() {
         // Parse Retry-After header value if the backend embeds it in the
         // error code, e.g. code = "RETRY_AFTER_60"
         const match = typeof cause.code === 'string' ? cause.code.match(/(\d+)/) : null
-        setRetryAfter(match ? parseInt(match[1], 10) : null)
+        const digits = match?.[1]
+        setRetryAfter(digits ? parseInt(digits, 10) : null)
         setError(null)
       } else {
         setError(cause instanceof Error ? cause.message : 'Sign in failed')

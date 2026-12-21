@@ -3,13 +3,14 @@
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import QRCode from 'react-qr-code'
-import { Ban, Check, Clock, Copy, Share2, TriangleAlert } from 'lucide-react'
+import { Ban, Check, Clock, Copy, Download, Share2, TriangleAlert } from 'lucide-react'
 import { AframpMark } from '@/components/brand/aframp-mark'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { ErrorState } from '@/components/ui/error-state'
 import { api, ApiError, type PaymentRequest } from '@/lib/api'
+import { downloadBlob } from '@/lib/download'
 import { formatStroops } from '@/lib/money'
 import { useOptionalSession } from '@/components/session-provider'
 
@@ -151,6 +152,18 @@ export default function PaymentRequestPage({ params }: { params: Promise<{ id: s
   const session = useOptionalSession()?.session ?? null
   const [cancelling, setCancelling] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const qrContainerRef = useRef<HTMLDivElement>(null)
+
+  // #1434: react-qr-code renders a plain <svg> — serialize it directly
+  // rather than round-tripping through a <canvas>, which avoids an
+  // async image-load step and keeps the download crisp at any size.
+  const downloadQr = useCallback(() => {
+    const svg = qrContainerRef.current?.querySelector('svg')
+    if (!svg) return
+    const serialized = new XMLSerializer().serializeToString(svg)
+    const blob = new Blob([serialized], { type: 'image/svg+xml' })
+    downloadBlob(blob, `payment-request-${id}.svg`)
+  }, [id])
 
   const cancelRequest = async () => {
     if (!session) return
@@ -359,8 +372,8 @@ export default function PaymentRequestPage({ params }: { params: Promise<{ id: s
       )}
 
       {request.sep7_uri ? (
-        <div className="flex justify-center">
-          <div className="rounded-3xl bg-white p-5 shadow-sm">
+        <div className="flex flex-col items-center gap-3">
+          <div ref={qrContainerRef} className="rounded-3xl bg-white p-5 shadow-sm">
             <QRCode
               value={request.sep7_uri}
               size={224}
@@ -368,6 +381,17 @@ export default function PaymentRequestPage({ params }: { params: Promise<{ id: s
               title={`Pay ${amount} to ${request.address}`}
             />
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={downloadQr}
+            aria-label={`Download QR code for the ${amount} payment request`}
+          >
+            <Download className="size-4" aria-hidden />
+            Download QR
+          </Button>
         </div>
       ) : (
         <Alert>
