@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Delete, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -40,16 +40,25 @@ export default function ChargePage() {
     warning: null,
   })
 
+  const rateControllerRef = useRef<AbortController | null>(null)
+
   const fetchRate = useCallback(async () => {
+    rateControllerRef.current?.abort()
+    const controller = new AbortController()
+    rateControllerRef.current = controller
+
     setRateState((prev) => ({ ...prev, isLoading: true }))
     try {
       const res = await fetch(
-        'https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=ngn'
+        'https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=ngn',
+        { signal: controller.signal }
       )
       if (!res.ok) throw new Error('API error')
       const json = (await res.json()) as { stellar?: { ngn?: number } }
       const rate = json?.stellar?.ngn
       if (typeof rate !== 'number') throw new Error('Invalid rate format')
+
+      if (controller.signal.aborted) return
 
       setRateState({
         data: {
@@ -64,7 +73,10 @@ export default function ChargePage() {
         countdown: REFRESH_INTERVAL_SECONDS,
         warning: null,
       })
-    } catch {
+    } catch (cause) {
+      if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) {
+        return
+      }
       setRateState((prev) => {
         if (prev.data) {
           return {
@@ -89,6 +101,13 @@ export default function ChargePage() {
   useEffect(() => {
     void fetchRate()
   }, [fetchRate])
+
+  useEffect(() => {
+    return () => {
+      rateControllerRef.current?.abort()
+      rateControllerRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
     const timer = setInterval(() => {
