@@ -229,7 +229,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     refreshMe().catch(() => {
       // Surfaced through `meError`.
     })
-    // `refreshMe` changes with `session`; the token is the only part that matters here.
+    // `refreshMe` changes identity whenever the `session` object does (e.g. a
+    // re-persisted session with the same token); depending on it would refetch
+    // /me on every such change. Only a new token should trigger a refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
   useEffect(() => {

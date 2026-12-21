@@ -72,7 +72,7 @@ export function useStellarStatus(): UseStellarStatusReturn {
       cancelled = true
       clearInterval(interval)
     }
-  }, [])
+  }, [statusUrl])
 
   return { status, description }
 }

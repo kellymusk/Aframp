@@ -1,5 +1,6 @@
 import nextPlugin from '@next/eslint-plugin-next'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
+import reactHooks from 'eslint-plugin-react-hooks'
 import prettierConfig from 'eslint-config-prettier'
 import tseslint from 'typescript-eslint'
 
@@ -26,6 +27,17 @@ const config = [
   nextPlugin.configs['core-web-vitals'],
   jsxA11y.flatConfigs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // Only the two classic hook rules: rules-of-hooks catches conditional /
+    // looped hook calls, exhaustive-deps catches missing effect/memo/callback
+    // dependencies. (v7's `recommended` preset also turns on the React
+    // Compiler rules, which this codebase hasn't adopted.)
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
+    },
+  },
   {
     rules: {
       'no-console': ['error', { allow: ['warn', 'error'] }],
