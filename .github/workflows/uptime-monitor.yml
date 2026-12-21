@@ -2,41 +2,179 @@ name: Uptime Monitor
 
 on:
   schedule:
-    - cron: '*/1 * * * *' # Every 1 minute
+    - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      url:
+        description: 'Origin to check instead of PRODUCTION_URL (no trailing slash)'
+        required: false
+
+permissions:
+  contents: read
+  issues: write
 
 jobs:
   monitor:
     name: Check Production Uptime
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      # The public Vercel production alias; app.aframp.com doesn't resolve yet.
+      # Override with the PRODUCTION_URL repository variable (Settings ->
+      # Secrets and variables -> Actions -> Variables) once the custom domain
+      # is live. No trailing slash.
+      PRODUCTION_URL: ${{ inputs.url || vars.PRODUCTION_URL || 'https://aframp.vercel.app' }}
     steps:
+      - name: Restore prior failure count
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .uptime-monitor-state.json
+          key: uptime-monitor-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: uptime-monitor-state-
+
       - name: Check homepage
         id: homepage
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://aframp.vercel.app/)
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "${PRODUCTION_URL%/}/" || true)
           if [ "$STATUS" != "200" ]; then
-            echo "status=down" >> $GITHUB_OUTPUT
-            echo "❌ Homepage down (HTTP $STATUS)"
-            exit 1
+            echo "status=down" >> "$GITHUB_OUTPUT"
+            echo "::warning::Homepage ($PRODUCTION_URL) returned HTTP $STATUS"
+          else
+            echo "status=up" >> "$GITHUB_OUTPUT"
+            echo "✅ Homepage up"
           fi
-          echo "status=up" >> $GITHUB_OUTPUT
-          echo "✅ Homepage up"
 
-      - name: Check onramp page
-        id: onramp
+      - name: Check login page
+        id: login
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://aframp.vercel.app/onramp)
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "${PRODUCTION_URL%/}/login" || true)
           if [ "$STATUS" != "200" ]; then
-            echo "status=down" >> $GITHUB_OUTPUT
-            echo "❌ Onramp page down (HTTP $STATUS)"
-            exit 1
+            echo "status=down" >> "$GITHUB_OUTPUT"
+            echo "::warning::Login page ($PRODUCTION_URL) returned HTTP $STATUS"
+          else
+            echo "status=up" >> "$GITHUB_OUTPUT"
+            echo "✅ Login page up"
           fi
-          echo "status=up" >> $GITHUB_OUTPUT
-          echo "✅ Onramp page up"
 
-      - name: Alert on downtime
-        if: failure()
-        uses: actions/github-script@v7
+      - name: Check wallet dashboard
+        id: wallet
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "${PRODUCTION_URL%/}/wallet" || true)
+          if [ "$STATUS" != "200" ]; then
+            echo "status=down" >> "$GITHUB_OUTPUT"
+            echo "::warning::Wallet page ($PRODUCTION_URL) returned HTTP $STATUS"
+          else
+            echo "status=up" >> "$GITHUB_OUTPUT"
+            echo "✅ Wallet page up"
+          fi
+
+      - name: Track consecutive failures
+        id: failures
+        shell: bash
+        run: |
+          STATE_FILE=.uptime-monitor-state.json
+          if [ -f "$STATE_FILE" ]; then
+            FAILURES=$(jq -r '.failures // 0' "$STATE_FILE")
+          else
+            FAILURES=0
+          fi
+
+          DOWN=false
+          if [ "${{ steps.homepage.outputs.status }}" = "down" ] || \
+             [ "${{ steps.login.outputs.status }}" = "down" ] || \
+             [ "${{ steps.wallet.outputs.status }}" = "down" ]; then
+            DOWN=true
+          fi
+
+          if [ "$DOWN" = "true" ]; then
+            FAILURES=$((FAILURES + 1))
+          else
+            FAILURES=0
+          fi
+
+          printf '{"failures": %s}\n' "$FAILURES" > "$STATE_FILE"
+          echo "count=$FAILURES" >> "$GITHUB_OUTPUT"
+          echo "down=$DOWN" >> "$GITHUB_OUTPUT"
+
+      # Cache entries are immutable, so save under a unique key per run; the
+      # restore step above picks up the most recent one via its prefix.
+      # A manual check of another origin (the `url` input) doesn't touch the
+      # production failure count or its outage issue.
+      - name: Save failure count
+        if: ${{ !inputs.url }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .uptime-monitor-state.json
+          key: uptime-monitor-state-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Create outage issue after 3 failures
+        if: ${{ !inputs.url && steps.failures.outputs.count >= 3 }}
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
-            console.log(`🚨 ALERT: AFRAMP is DOWN\n\nTime: ${new Date().toISOString()}\nHomepage: ${{ steps.homepage.outputs.status }}\nOnramp: ${{ steps.onramp.outputs.status }}\n\nCheck: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}`);
+            const title = '🚨 AFRAMP production uptime alert';
+            const body = [
+              'The production site has failed the uptime checks for three consecutive runs.',
+              '',
+              'Affected endpoints:',
+              `- Homepage: ${{ steps.homepage.outputs.status }}`,
+              `- Login: ${{ steps.login.outputs.status }}`,
+              `- Wallet: ${{ steps.wallet.outputs.status }}`,
+              '',
+              'This issue will be auto-closed when the site responds again.'
+            ].join('\n');
+
+            const { owner, repo } = context.repo;
+            const { data: issues } = await github.rest.issues.listForRepo({ owner, repo, state: 'open', per_page: 100 });
+            const existing = issues.find((issue) => issue.title === title);
+
+            if (!existing) {
+              await github.rest.issues.create({
+                owner,
+                repo,
+                title,
+                body,
+                labels: ['bug', 'uptime'],
+              });
+            }
+
+      - name: Close outage issue when restored
+        if: ${{ !inputs.url && steps.failures.outputs.count == '0' }}
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const title = '🚨 AFRAMP production uptime alert';
+            const { owner, repo } = context.repo;
+            const { data: issues } = await github.rest.issues.listForRepo({ owner, repo, state: 'open', per_page: 100 });
+            const openIssue = issues.find((issue) => issue.title === title);
+
+            if (openIssue) {
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: openIssue.number,
+                state: 'closed',
+              });
+            }
+
+      - name: Alert on downtime
+        if: ${{ steps.failures.outputs.down == 'true' }}
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const statuses = {
+              Homepage: '${{ steps.homepage.outputs.status }}',
+              Login: '${{ steps.login.outputs.status }}',
+              Wallet: '${{ steps.wallet.outputs.status }}',
+            };
+            const down = Object.entries(statuses)
+              .filter(([, v]) => v === 'down')
+              .map(([k]) => `  • ${k}`)
+              .join('\n');
+            console.log(
+              `🚨 ALERT: AFRAMP production endpoints are DOWN\n\nTime: ${new Date().toISOString()}\n\nAffected:\n${down}\n\nCheck: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}`
+            );
+            core.setFailed(`AFRAMP production endpoints are DOWN:\n${down}`);
