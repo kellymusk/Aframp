@@ -51,6 +51,15 @@ const nextConfig = {
       },
     ]
   },
+  redirects() {
+    return [
+      {
+        source: '/landing',
+        destination: '/',
+        permanent: true,
+      },
+    ]
+  },
   headers() {
     // NOTE: The Content-Security-Policy header with per-request nonce is now
     // set by proxy.ts (#632, formerly middleware.ts). The static-file entries below apply only to
