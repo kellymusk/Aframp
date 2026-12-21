@@ -34,11 +34,14 @@ function eventBadge(event: AuditLogEvent): string | null {
   return type ? type.replace(/[_-]+/g, ' ') : null
 }
 
+const ALL_TYPES = 'all'
+
 export default function AuditLogPage() {
   const { token } = useAuthenticatedSession()
   const [events, setEvents] = useState<AuditLogEvent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [unavailable, setUnavailable] = useState(false)
+  const [typeFilter, setTypeFilter] = useState<string>(ALL_TYPES)
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -78,6 +81,19 @@ export default function AuditLogPage() {
     )
   }
 
+  const eventTypes = Array.from(
+    new Set(
+      events
+        .map((event) => event.event_type?.trim())
+        .filter((type): type is string => Boolean(type))
+    )
+  ).sort((a, b) => a.localeCompare(b))
+
+  const filteredEvents =
+    typeFilter === ALL_TYPES
+      ? events
+      : events.filter((event) => event.event_type?.trim() === typeFilter)
+
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3">
@@ -105,6 +121,25 @@ export default function AuditLogPage() {
         </Alert>
       )}
 
+      {events.length > 0 && eventTypes.length > 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-dim">Filter by type</span>
+          <select
+            aria-label="Filter by event type"
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+            className="bg-panel border-hairline rounded-lg border px-3 py-1.5 text-sm text-white"
+          >
+            <option value={ALL_TYPES}>All events</option>
+            {eventTypes.map((type) => (
+              <option key={type} value={type}>
+                {type.replace(/[_-]+/g, ' ')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       {events.length === 0 ? (
         <div className="bg-panel border-hairline flex flex-col items-center gap-3 rounded-2xl border py-12 text-center">
           <EmptyStateIllustration variant="empty" className="size-16" />
@@ -117,7 +152,7 @@ export default function AuditLogPage() {
       ) : (
         <div className="bg-panel border-hairline rounded-2xl border overflow-hidden">
           <ul className="divide-y">
-            {events.map((event, index) => {
+            {filteredEvents.map((event, index) => {
               const badge = eventBadge(event)
               return (
                 <li
