@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectNoSeriousViolations } from './axe'
 
 async function signedIn(page: Page) {
   // The session lives in an httpOnly cookie behind /api/session.
@@ -53,12 +54,14 @@ test('opens the menu, navigates, and closes the drawer', async ({ page }) => {
   await page.getByRole('button', { name: 'Open menu' }).click()
   const drawer = page.getByRole('dialog', { name: 'Menu' })
   await expect(drawer).toBeVisible()
+  await expectNoSeriousViolations(page)
 
   await drawer.getByRole('link', { name: 'Cash out' }).click()
 
   await expect(page).toHaveURL(/\/withdraw$/)
   await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden()
   await expectNoHorizontalScroll(page)
+  await expectNoSeriousViolations(page)
 })
 
 test('Escape closes the menu', async ({ page }) => {
@@ -73,5 +76,11 @@ for (const route of ['/home', '/charge', '/transactions', '/settings']) {
     await page.goto(route)
     await page.waitForLoadState('networkidle')
     await expectNoHorizontalScroll(page)
+  })
+
+  test(`${route} has no serious accessibility violations`, async ({ page }) => {
+    await page.goto(route)
+    await page.waitForLoadState('networkidle')
+    await expectNoSeriousViolations(page)
   })
 }
