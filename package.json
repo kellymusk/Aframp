@@ -94,7 +94,7 @@
     "undici": "^8.3.0",
     "storybook": "^10.5.10",
     "@storybook/nextjs-vite": "^10.5.10",
-    "@storybook/addon-a11y": "^10.5.10",
+    "@storybook/addon-a11y": "^11.0.7",
     "@storybook/addon-docs": "^10.5.10",
     "vite": "^8.2.2",
     "eslint-plugin-storybook": "^10.5.10"
