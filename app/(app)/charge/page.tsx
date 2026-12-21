@@ -35,7 +35,7 @@ export default function ChargePage() {
   const stroops = parseAmountToStroops(input)
   const canCharge = stroops !== null && stroops > 0n && !submitting
 
-  function press(key: (typeof KEYS)[number]) {
+  const press = useCallback((key: (typeof KEYS)[number]) => {
     setError(null)
     setInput((current) => {
       if (key === 'backspace') return current.slice(0, -1)
@@ -46,9 +46,9 @@ export default function ChargePage() {
       if (current === '0') return key
       return current + key
     })
-  }
+  }, [])
 
-  async function charge() {
+  const charge = useCallback(async () => {
     if (stroops === null || stroops <= 0n) return
     setSubmitting(true)
     setError(null)
@@ -63,7 +63,39 @@ export default function ChargePage() {
       }
       setSubmitting(false)
     }
-  }
+  }, [stroops, token, allowPartial, router])
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+
+      if (event.key === 'Backspace') {
+        event.preventDefault()
+        press('backspace')
+        return
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        if (canCharge) void charge()
+        return
+      }
+      if (event.key === '.') {
+        event.preventDefault()
+        press('.')
+        return
+      }
+      if (/^[0-9]$/.test(event.key)) {
+        event.preventDefault()
+        press(event.key as (typeof KEYS)[number])
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [press, charge, canCharge])
 
   return (
     <div className="mx-auto flex min-h-full max-w-sm flex-col gap-6">

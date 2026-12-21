@@ -5,6 +5,7 @@ import { Atkinson_Hyperlegible } from 'next/font/google'
 import { ThemeProvider } from '@/components/theme-provider'
 import { SessionProvider } from '@/components/session-provider'
 import { InstallPromptBanner } from '@/components/pwa/install-prompt-banner'
+import { ServiceWorkerRegistrar } from '@/components/pwa/service-worker-registrar'
 import './globals.css'
 
 // The Aframp brand typeface — picked for legibility at small sizes,
@@ -17,7 +18,10 @@ const atkinson = Atkinson_Hyperlegible({
 })
 
 export const metadata: Metadata = {
-  title: 'Aframp — Pay, Send & Buy Crypto in Africa',
+  title: {
+    default: 'Aframp — Pay, Send & Buy Crypto in Africa',
+    template: '%s · Aframp',
+  },
   description:
     "Buy crypto from as low as 2,000 cNGN. Pay bills, send money, and grow your business with Africa's first stablecoin payment platform.",
   keywords: ['Aframp', 'cNGN', 'Stellar', 'Nigeria', 'crypto', 'payments', 'stablecoin'],
@@ -51,20 +55,7 @@ export default async function RootLayout({
           <SessionProvider>{children}</SessionProvider>
           <InstallPromptBanner />
         </ThemeProvider>
-        <script
-          nonce={nonce}
-          dangerouslySetInnerHTML={{
-            __html: `
-              if ('serviceWorker' in navigator) {
-                window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js').catch(function(err) {
-                    console.error('SW registration failed:', err);
-                  });
-                });
-              }
-            `,
-          }}
-        />
+        <ServiceWorkerRegistrar nonce={nonce} />
       </body>
     </html>
   )

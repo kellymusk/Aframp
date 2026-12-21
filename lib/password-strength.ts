@@ -33,7 +33,16 @@ const COMMON_PASSWORDS = new Set([
   'sunshine',
 ])
 
-const LABELS: PasswordStrength['label'][] = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong']
+// #1432: a Record keyed by every PasswordStrength['score'] value, not a
+// plain array — indexing is exhaustive over a literal union, so it stays
+// non-optional under noUncheckedIndexedAccess (a plain array index would not).
+const LABELS: Record<PasswordStrength['score'], PasswordStrength['label']> = {
+  0: 'Too weak',
+  1: 'Weak',
+  2: 'Fair',
+  3: 'Good',
+  4: 'Strong',
+}
 
 export function isCommonPassword(password: string): boolean {
   return COMMON_PASSWORDS.has(password.toLowerCase())

@@ -160,9 +160,44 @@ export function cancelPaymentRequest(token: string, id: string): Promise<Payment
   return request<PaymentRequest>(`/payment-requests/${id}/cancel`, { method: 'POST', token })
 }
 
+const PAYMENT_REQUEST_STATUSES: ReadonlySet<string> = new Set<PaymentRequestStatus>([
+  'pending',
+  'paid',
+  'expired',
+  'cancelled',
+])
+
+// #1433: hand-written guard for the payment-request response shape — this
+// endpoint is public (no account, no auth to fall back on), so a shape
+// mismatch should surface as a clear error rather than a customer staring
+// at a page that silently rendered "undefined".
+function isPaymentRequest(value: unknown): value is PaymentRequest {
+  if (typeof value !== 'object' || value === null) return false
+  const v = value as Record<string, unknown>
+  return (
+    typeof v.id === 'string' &&
+    typeof v.merchant_id === 'string' &&
+    typeof v.address === 'string' &&
+    typeof v.network === 'string' &&
+    typeof v.amount_stroops === 'bigint' &&
+    typeof v.asset === 'string' &&
+    typeof v.memo === 'string' &&
+    typeof v.status === 'string' &&
+    PAYMENT_REQUEST_STATUSES.has(v.status) &&
+    typeof v.expires_at === 'string' &&
+    typeof v.created_at === 'string' &&
+    (v.sep7_uri === null || typeof v.sep7_uri === 'string')
+  )
+}
+
 /** Deliberately public — a customer's wallet reads this without an account. */
 export function getPaymentRequest(id: string, signal?: AbortSignal): Promise<PaymentRequest> {
-  return request<PaymentRequest>(`/payment-requests/${id}`, { signal })
+  return request<PaymentRequest>(`/payment-requests/${id}`, {
+    signal,
+    validate: (value) => {
+      if (!isPaymentRequest(value)) throw new Error('Unexpected response shape for payment request')
+    },
+  })
 }
 
 export function createRefund(

@@ -60,7 +60,9 @@ export function isValidStellarAddress(address: string): boolean {
   if (decoded[0] !== ED25519_PUBLIC_KEY_VERSION_BYTE) return false
 
   const payload = decoded.subarray(0, 33)
-  const checksum = decoded[33] | (decoded[34] << 8) // little-endian
+  // #1432: decoded.length !== 35 already returned above, so indices 33/34
+  // are provably in range.
+  const checksum = decoded[33]! | (decoded[34]! << 8) // little-endian
   return checksum === crc16xmodem(payload)
 }
 

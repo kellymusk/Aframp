@@ -86,6 +86,15 @@ export default function ContactsPage() {
     )
   }
 
+  const trimmedQuery = searchQuery.trim().toLowerCase()
+  const filteredContacts = trimmedQuery
+    ? contacts.filter(
+        (c) =>
+          c.name.toLowerCase().includes(trimmedQuery) ||
+          c.address.toLowerCase().includes(trimmedQuery)
+      )
+    : contacts
+
   return (
     <div>
       <header className="flex items-center gap-4">

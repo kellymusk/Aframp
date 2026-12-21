@@ -35,7 +35,7 @@ export function parseAmountToStroops(input: string): bigint | null {
 }
 
 /** Withdrawals settle in kobo, so amounts must be whole multiples of 100,000 stroops. */
-export const STROOPS_PER_KOBO = 100_000n
+const STROOPS_PER_KOBO = 100_000n
 
 /** Returns whether an amount is aligned to the asset's supported increment. */
 export function isAmountMultipleOf(stroops: bigint, incrementStroops: bigint): boolean {

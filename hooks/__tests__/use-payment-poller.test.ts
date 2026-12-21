@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { usePaymentPoller } from '../use-payment-poller'
 import { api } from '@/lib/api'
+import { captureError, log } from '@/lib/observability'
 import { toast } from 'sonner'
 
 let mockSession: { token: string; user_id: string } | null = {
@@ -25,6 +26,11 @@ jest.mock('sonner', () => ({
   toast: {
     success: jest.fn(),
   },
+}))
+
+jest.mock('@/lib/observability', () => ({
+  captureError: jest.fn(),
+  log: jest.fn(),
 }))
 
 describe('usePaymentPoller', () => {
@@ -140,5 +146,36 @@ describe('usePaymentPoller', () => {
 
     expect(api.listTransactions).toHaveBeenLastCalledWith('another-token', 20)
     expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('reports polling failures to observability when an Error is thrown', async () => {
+    const error = new Error('network down')
+    ;(api.listTransactions as jest.Mock).mockRejectedValueOnce(error as never)
+
+    renderHook(() => usePaymentPoller(30000))
+
+    await waitFor(() => {
+      expect(captureError).toHaveBeenCalledWith(
+        error,
+        expect.objectContaining({
+          context: expect.stringContaining('payment poll'),
+        })
+      )
+    })
+  })
+
+  it('logs a warning when a non-Error value is thrown during polling', async () => {
+    ;(api.listTransactions as jest.Mock).mockRejectedValueOnce('boom' as never)
+
+    renderHook(() => usePaymentPoller(30000))
+
+    await waitFor(() => {
+      expect(log).toHaveBeenCalledWith(
+        'warning',
+        expect.stringContaining('payment poll'),
+        expect.anything()
+      )
+    })
+    expect(captureError).not.toHaveBeenCalled()
   })
 })

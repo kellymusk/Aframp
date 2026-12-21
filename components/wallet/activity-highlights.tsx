@@ -2,21 +2,29 @@ import { memo } from 'react'
 import type { Payment } from '@/lib/api'
 import { formatStroops } from '@/lib/money'
 
-function isToday(iso: string): boolean {
+/**
+ * "Today" is the current **UTC** calendar day (00:00:00.000Z – 23:59:59.999Z).
+ *
+ * Day boundaries are deliberately not taken from the viewer's device time
+ * zone: with local days, the same payment could count as "today" on one
+ * device and "yesterday" on another, so two people looking at the same
+ * account would see different totals. UTC matches the ISO-8601 `created_at`
+ * timestamps the API returns, so every viewer gets the same answer.
+ */
+function isTodayUtc(iso: string, now: Date = new Date()): boolean {
   const date = new Date(iso)
-  const now = new Date()
   return (
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
+    date.getUTCFullYear() === now.getUTCFullYear() &&
+    date.getUTCMonth() === now.getUTCMonth() &&
+    date.getUTCDate() === now.getUTCDate()
   )
 }
 
-/** Sums confirmed payments taken today, keyed by asset. */
+/** Sums confirmed payments taken today (UTC day, see `isTodayUtc`), keyed by asset. */
 function takingsToday(payments: Payment[]): Map<string, bigint> {
   const totals = new Map<string, bigint>()
   for (const payment of payments) {
-    if (payment.status !== 'confirmed' || !isToday(payment.created_at)) continue
+    if (payment.status !== 'confirmed' || !isTodayUtc(payment.created_at)) continue
     totals.set(payment.asset, (totals.get(payment.asset) ?? 0n) + payment.amount_stroops)
   }
   return totals

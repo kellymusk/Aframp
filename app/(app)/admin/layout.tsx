@@ -1,14 +1,13 @@
-'use client'
+import type { Metadata } from 'next'
+import { AdminShell } from '@/components/admin/admin-shell'
 
-import Link from 'next/link'
-import { AdminSidebar } from '@/components/admin/admin-sidebar'
-import { useSession } from '@/components/session-provider'
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
-import { ErrorState } from '@/components/ui/error-state'
-import { ApiError } from '@/lib/api'
+export const metadata: Metadata = {
+  title: 'Admin',
+}
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { me, meLoading, meError, refreshMe } = useSession()
+  return <AdminShell>{children}</AdminShell>
+}
 
   // No profile and no failure yet means the session is still starting up.
   if (meLoading || (!me && !meError)) {
@@ -51,10 +50,4 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     )
   }
 
-  return (
-    <div className="dark bg-ink font-brand flex min-h-dvh flex-col text-white lg:flex-row">
-      <AdminSidebar />
-      <div className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</div>
-    </div>
-  )
-}
+

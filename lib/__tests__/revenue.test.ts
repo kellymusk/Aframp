@@ -1,5 +1,14 @@
 import { assetsInSeries, buildDailyRevenue } from '@/lib/revenue'
+import { captureError, log } from '@/lib/observability'
 import type { Payment } from '@/lib/api'
+
+jest.mock('@/lib/observability', () => ({
+  captureError: jest.fn(),
+  log: jest.fn(),
+}))
+
+const mockCaptureError = captureError as jest.Mock
+const mockLog = log as jest.Mock
 
 const NOW = new Date('2026-08-15T12:00:00.000Z')
 
@@ -25,8 +34,8 @@ describe('buildDailyRevenue', () => {
   it('returns exactly 7 entries, oldest first, ending on `now`', () => {
     const entries = buildDailyRevenue([], NOW)
     expect(entries).toHaveLength(7)
-    expect(entries[6].date).toBe('2026-08-15')
-    expect(entries[0].date).toBe('2026-08-09')
+    expect(entries[6]!.date).toBe('2026-08-15')
+    expect(entries[0]!.date).toBe('2026-08-09')
   })
 
   it('sums confirmed payments for the same day and asset', () => {
@@ -35,7 +44,7 @@ describe('buildDailyRevenue', () => {
       payment({ amount_stroops: 25_000_000n, created_at: NOW.toISOString() }),
     ]
     const entries = buildDailyRevenue(payments, NOW)
-    expect(entries[6].totals.XLM).toBe(3.5)
+    expect(entries[6]!.totals.XLM).toBe(3.5)
   })
 
   it('ignores payments that are not confirmed', () => {
@@ -54,7 +63,7 @@ describe('buildDailyRevenue', () => {
       payment({ asset: 'cNGN', amount_stroops: 50_000_000n }),
     ]
     const entries = buildDailyRevenue(payments, NOW)
-    expect(entries[6].totals).toEqual({ XLM: 1, cNGN: 5 })
+    expect(entries[6]!.totals).toEqual({ XLM: 1, cNGN: 5 })
   })
 
   it('buckets a payment into the correct day within the window', () => {
@@ -65,7 +74,7 @@ describe('buildDailyRevenue', () => {
     const entries = buildDailyRevenue(payments, NOW)
     const bucket = entries.find((e) => e.date === '2026-08-13')
     expect(bucket?.totals.XLM).toBe(1)
-    expect(entries[6].totals.XLM).toBeUndefined()
+    expect(entries[6]!.totals.XLM).toBeUndefined()
   })
 
   it('drops payments older than the 7-day window', () => {
@@ -90,22 +99,31 @@ describe('buildDailyRevenue', () => {
       const stroops = BigInt(Number.MAX_SAFE_INTEGER)
       const payments = [payment({ amount_stroops: stroops })]
       const entries = buildDailyRevenue(payments, NOW)
-      expect(entries[6].totals.XLM).toBe(Number(stroops) / Number(STROOPS_PER_UNIT))
+      expect(entries[6]!.totals.XLM).toBe(Number(stroops) / Number(STROOPS_PER_UNIT))
     })
 
     it('converts exactly just below the safe boundary', () => {
       const stroops = BigInt(Number.MAX_SAFE_INTEGER) - 1n
       const payments = [payment({ amount_stroops: stroops })]
       const entries = buildDailyRevenue(payments, NOW)
-      expect(entries[6].totals.XLM).toBe(Number(stroops) / Number(STROOPS_PER_UNIT))
+      expect(entries[6]!.totals.XLM).toBe(Number(stroops) / Number(STROOPS_PER_UNIT))
+    })
+
+    beforeEach(() => {
+      mockCaptureError.mockClear()
+      mockLog.mockClear()
     })
 
     it('clamps totals above MAX_SAFE_INTEGER instead of silently rounding', () => {
       const stroops = BigInt(Number.MAX_SAFE_INTEGER) + 1n
       const payments = [payment({ amount_stroops: stroops })]
       const entries = buildDailyRevenue(payments, NOW)
-      expect(entries[6].totals.XLM).toBe(
+      expect(entries[6]!.totals.XLM).toBe(
         Number(BigInt(Number.MAX_SAFE_INTEGER)) / Number(STROOPS_PER_UNIT)
+      )
+      expect(mockCaptureError).toHaveBeenCalled()
+      expect(mockCaptureError.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ context: expect.stringContaining('revenue') })
       )
     })
 
@@ -113,8 +131,12 @@ describe('buildDailyRevenue', () => {
       const half = BigInt(Number.MAX_SAFE_INTEGER) / 2n + 1n
       const payments = [payment({ amount_stroops: half }), payment({ amount_stroops: half })]
       const entries = buildDailyRevenue(payments, NOW)
-      expect(entries[6].totals.XLM).toBe(
+      expect(entries[6]!.totals.XLM).toBe(
         Number(BigInt(Number.MAX_SAFE_INTEGER)) / Number(STROOPS_PER_UNIT)
+      )
+      expect(mockCaptureError).toHaveBeenCalled()
+      expect(mockCaptureError.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ context: expect.stringContaining('revenue') })
       )
     })
   })
