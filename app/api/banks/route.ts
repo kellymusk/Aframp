@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { captureError } from '@/lib/observability'
 
 export const revalidate = 86400
 
@@ -58,7 +59,10 @@ export async function GET() {
     })
 
     if (!response.ok) {
-      console.error(`[api/banks] Paystack responded with ${response.status}`)
+      captureError(new Error(`Paystack responded with ${response.status}`), {
+        context: 'api/banks:paystack-non-ok',
+        status: response.status,
+      })
       return fallbackResponse()
     }
 
@@ -71,7 +75,7 @@ export async function GET() {
 
     return NextResponse.json({ ...data, source: 'paystack' })
   } catch (error) {
-    console.error('[api/banks] Failed to fetch banks from Paystack:', error)
+    captureError(error, { context: 'api/banks:paystack-fetch-failed' })
     return fallbackResponse()
   }
 }

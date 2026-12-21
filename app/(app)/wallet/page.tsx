@@ -8,6 +8,7 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { BalanceFigure } from '@/components/wallet/balance-figure'
 import { ZarOnramp } from '@/components/onramp/zar-onramp'
 import { api, ApiError, type Balance, type Wallet } from '@/lib/api'
+import { captureError } from '@/lib/observability'
 import { useAuthenticatedSession, useSession } from '@/components/session-provider'
 
 /** Gate the ZAR on-ramp (Ozow flow) behind an env flag so it only renders when enabled. */
@@ -78,7 +79,7 @@ export default function WalletPage() {
     } catch (clipboardError) {
       // Clipboard API can fail in non-secure contexts or when permissions are denied
       setError('Could not copy — please select and copy the address manually using your browser.')
-      console.error('Clipboard copy failed:', clipboardError)
+      captureError(clipboardError, { context: 'wallet:clipboard-copy-failed' })
     }
   }
 
