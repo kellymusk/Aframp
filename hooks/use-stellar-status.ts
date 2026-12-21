@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { captureError, log } from '@/lib/observability'
 
 export type StellarStatus = 'operational' | 'degraded' | 'outage' | 'loading' | 'error'
 
@@ -51,7 +52,11 @@ export function useStellarStatus(): UseStellarStatusReturn {
         }
       } catch (error) {
         if (cancelled) return
-        console.error('[stellar-status] Failed to fetch status:', error)
+        if (error instanceof Error) {
+          captureError(error, { context: 'use-stellar-status: status fetch failed' })
+        } else {
+          log('warning', 'use-stellar-status: status fetch failed', { error: String(error) })
+        }
         setStatus('error')
         setDescription('Unable to fetch network status')
       }
