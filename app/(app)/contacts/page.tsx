@@ -29,6 +29,7 @@ function isValidStellarAddress(address: string): boolean {
 export default function ContactsPage() {
   const [contacts, setContacts] = useState<Contact[]>([])
   const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
   const [formState, setFormState] = useState({
     name: '',
     address: '',
@@ -139,6 +140,15 @@ export default function ContactsPage() {
     )
   }
 
+  const trimmedQuery = searchQuery.trim().toLowerCase()
+  const filteredContacts = trimmedQuery
+    ? contacts.filter(
+        (c) =>
+          c.name.toLowerCase().includes(trimmedQuery) ||
+          c.address.toLowerCase().includes(trimmedQuery)
+      )
+    : contacts
+
   return (
     <div>
       <header className="flex items-center gap-4">
@@ -220,11 +230,26 @@ export default function ContactsPage() {
           </div>
         ) : (
           <div className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="contact-search">Search contacts</Label>
+              <Input
+                id="contact-search"
+                placeholder="Search by name or address"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+
             <h2 className="text-dim text-xs font-bold tracking-widest uppercase">
-              Your contacts ({contacts.length})
+              Your contacts ({filteredContacts.length})
             </h2>
+            {filteredContacts.length === 0 ? (
+              <p className="text-dim py-4 text-center text-sm">
+                No contacts match &quot;{searchQuery.trim()}&quot;.
+              </p>
+            ) : (
             <div className="border-hairline divide-y rounded-lg border">
-              {contacts.map((contact) => (
+              {filteredContacts.map((contact) => (
                 <div
                   key={contact.id}
                   className="bg-panel p-4 flex items-start justify-between gap-4 hover:bg-raised transition-colors"
@@ -260,6 +285,7 @@ export default function ContactsPage() {
                 </div>
               ))}
             </div>
+            )}
           </div>
         )}
 

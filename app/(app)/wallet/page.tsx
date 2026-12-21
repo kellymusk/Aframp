@@ -5,10 +5,19 @@ import { Check, Copy } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { BalanceFigure } from '@/components/wallet/balance-figure'
+import { NetworkBadge } from '@/components/wallet/network-badge'
 import { ZarOnramp } from '@/components/onramp/zar-onramp'
 import { api, ApiError, type Balance, type Wallet } from '@/lib/api'
+import { captureError } from '@/lib/observability'
 import { useAuthenticatedSession, useSession } from '@/components/session-provider'
 
 /** Gate the ZAR on-ramp (Ozow flow) behind an env flag so it only renders when enabled. */
@@ -24,6 +33,7 @@ export default function WalletPage() {
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [qrOpen, setQrOpen] = useState(false)
 
   const load = useCallback(
     async (signal?: AbortSignal) => {

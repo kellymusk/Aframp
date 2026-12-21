@@ -88,3 +88,82 @@ describe('GET /api/session', () => {
     expect(body).toEqual(sessionPayload)
   })
 })
+
+// #1427 — COOKIE_NAME is computed from NODE_ENV at module load, so
+// production behaviour needs a fresh module instance per test.
+describe('__Host- cookie prefix (#1427)', () => {
+  const originalNodeEnv = process.env.NODE_ENV
+
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv
+    jest.resetModules()
+  })
+
+  async function loadRouteInProduction() {
+    jest.resetModules()
+    process.env.NODE_ENV = 'production'
+    return import('../route')
+  }
+
+  it('sets the cookie under the __Host- prefix in production', async () => {
+    const { POST } = await loadRouteInProduction()
+    const req = new NextRequest('http://localhost/api/session', {
+      method: 'POST',
+      body: JSON.stringify(sessionPayload),
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+    await POST(req)
+
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      '__Host-aframp.session',
+      expect.any(String),
+      expect.objectContaining({ secure: true, path: '/' })
+    )
+  })
+
+  it('deletes the legacy cookie after writing the __Host- one in production', async () => {
+    const { POST } = await loadRouteInProduction()
+    const req = new NextRequest('http://localhost/api/session', {
+      method: 'POST',
+      body: JSON.stringify(sessionPayload),
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+    await POST(req)
+
+    expect(mockCookieDelete).toHaveBeenCalledWith('aframp.session')
+  })
+
+  it('DELETE clears both the __Host- and legacy cookie names in production', async () => {
+    const { DELETE } = await loadRouteInProduction()
+    await DELETE()
+    expect(mockCookieDelete).toHaveBeenCalledWith('__Host-aframp.session')
+    expect(mockCookieDelete).toHaveBeenCalledWith('aframp.session')
+  })
+
+  it('GET falls back to the legacy cookie when only it is present (migration window)', async () => {
+    const { GET } = await loadRouteInProduction()
+    mockCookieGet.mockImplementation((name: string) =>
+      name === 'aframp.session' ? { value: JSON.stringify(sessionPayload) } : undefined
+    )
+
+    const res = await GET()
+    const body = (await res.json()) as typeof sessionPayload
+    expect(body).toEqual(sessionPayload)
+  })
+
+  it('GET prefers the __Host- cookie over the legacy one when both are present', async () => {
+    const { GET } = await loadRouteInProduction()
+    const freshPayload = { ...sessionPayload, userId: 'user-fresh' }
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === '__Host-aframp.session') return { value: JSON.stringify(freshPayload) }
+      if (name === 'aframp.session') return { value: JSON.stringify(sessionPayload) }
+      return undefined
+    })
+
+    const res = await GET()
+    const body = (await res.json()) as typeof sessionPayload
+    expect(body).toEqual(freshPayload)
+  })
+})

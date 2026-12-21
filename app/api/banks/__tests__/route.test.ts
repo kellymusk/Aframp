@@ -99,4 +99,59 @@ describe('GET /api/banks', () => {
     expect(['cache', 'fallback']).toContain(body.source)
     expect(body.data.length).toBeGreaterThan(0)
   })
+
+  // #1431
+  it('passes an upstream timeout signal to fetch', async () => {
+    global.fetch = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ status: true, data: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+
+    await GET()
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://api.paystack.co/bank?country=nigeria',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    )
+  })
+
+  it('serves a fallback bank list when the upstream call times out', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    // Mirrors what AbortSignal.timeout() actually causes fetch() to reject
+    // with, rather than a generic error.
+    global.fetch = jest.fn().mockRejectedValue(new DOMException('The operation timed out.', 'TimeoutError'))
+
+    const response = await GET()
+    expect(response.status).toBe(200)
+
+    const body = await response.json()
+    expect(['cache', 'fallback']).toContain(body.source)
+    expect(body.data.length).toBeGreaterThan(0)
+  })
+
+  it('sets a long-lived Cache-Control header on a successful response', async () => {
+    global.fetch = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ status: true, data: [{ name: 'Access Bank', code: '044' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+
+    const response = await GET()
+    expect(response.headers.get('Cache-Control')).toBe(
+      'public, s-maxage=3600, stale-while-revalidate=86400'
+    )
+  })
+
+  it('sets a long-lived Cache-Control header on a fallback response', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    global.fetch = jest.fn().mockRejectedValue(new Error('Network failure'))
+
+    const response = await GET()
+    expect(response.headers.get('Cache-Control')).toBe(
+      'public, s-maxage=3600, stale-while-revalidate=86400'
+    )
+  })
 })

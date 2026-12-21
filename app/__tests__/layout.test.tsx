@@ -54,11 +54,16 @@ describe('RootLayout', () => {
 
     expect(html).toContain('<html lang="en"')
     expect(html).not.toContain('nonce=')
-    expect(themeProps[0].nonce).toBeUndefined()
+    expect(themeProps[0]!.nonce).toBeUndefined()
   })
 
   it('exports the site metadata and theme colour', () => {
-    expect(metadata.title).toMatch(/^Aframp/)
+    expect(metadata.title).toEqual(
+      expect.objectContaining({
+        default: expect.stringMatching(/^Aframp/),
+        template: '%s · Aframp',
+      })
+    )
     expect(viewport.themeColor).toBe('#10b981')
   })
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Delete, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -40,16 +40,25 @@ export default function ChargePage() {
     warning: null,
   })
 
+  const rateControllerRef = useRef<AbortController | null>(null)
+
   const fetchRate = useCallback(async () => {
+    rateControllerRef.current?.abort()
+    const controller = new AbortController()
+    rateControllerRef.current = controller
+
     setRateState((prev) => ({ ...prev, isLoading: true }))
     try {
       const res = await fetch(
-        'https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=ngn'
+        'https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=ngn',
+        { signal: controller.signal }
       )
       if (!res.ok) throw new Error('API error')
       const json = (await res.json()) as { stellar?: { ngn?: number } }
       const rate = json?.stellar?.ngn
       if (typeof rate !== 'number') throw new Error('Invalid rate format')
+
+      if (controller.signal.aborted) return
 
       setRateState({
         data: {
@@ -64,7 +73,10 @@ export default function ChargePage() {
         countdown: REFRESH_INTERVAL_SECONDS,
         warning: null,
       })
-    } catch {
+    } catch (cause) {
+      if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) {
+        return
+      }
       setRateState((prev) => {
         if (prev.data) {
           return {
@@ -91,6 +103,13 @@ export default function ChargePage() {
   }, [fetchRate])
 
   useEffect(() => {
+    return () => {
+      rateControllerRef.current?.abort()
+      rateControllerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
     const timer = setInterval(() => {
       setRateState((prev) => ({
         ...prev,
@@ -110,7 +129,7 @@ export default function ChargePage() {
   const stroops = parseAmountToStroops(input)
   const canCharge = stroops !== null && stroops > 0n && !submitting
 
-  function press(key: (typeof KEYS)[number]) {
+  const press = useCallback((key: (typeof KEYS)[number]) => {
     setError(null)
     setInput((current) => {
       if (key === 'backspace') return current.slice(0, -1)
@@ -121,9 +140,9 @@ export default function ChargePage() {
       if (current === '0') return key
       return current + key
     })
-  }
+  }, [])
 
-  async function charge() {
+  const charge = useCallback(async () => {
     if (stroops === null || stroops <= 0n) return
     setSubmitting(true)
     setError(null)
@@ -138,7 +157,39 @@ export default function ChargePage() {
       }
       setSubmitting(false)
     }
-  }
+  }, [stroops, token, allowPartial, router])
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+
+      if (event.key === 'Backspace') {
+        event.preventDefault()
+        press('backspace')
+        return
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        if (canCharge) void charge()
+        return
+      }
+      if (event.key === '.') {
+        event.preventDefault()
+        press('.')
+        return
+      }
+      if (/^[0-9]$/.test(event.key)) {
+        event.preventDefault()
+        press(event.key as (typeof KEYS)[number])
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [press, charge, canCharge])
 
   return (
     <div className="mx-auto flex min-h-full max-w-sm flex-col gap-6">
