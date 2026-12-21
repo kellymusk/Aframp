@@ -1,6 +1,26 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 /**
+ * #1430: derives Sentry's CSP-report endpoint from a DSN
+ * (`https://<publicKey>@<host>/<projectId>`), without a network round-trip
+ * or the full SDK — just the same URL Sentry's own docs give for
+ * `report-uri`: `https://<host>/api/<projectId>/security/?sentry_key=<publicKey>`.
+ * Returns null for a missing/malformed DSN so the caller can skip the
+ * reporting directives entirely rather than send reports nowhere.
+ */
+function sentryCspReportUri(dsn: string): string | null {
+  try {
+    const url = new URL(dsn)
+    const publicKey = url.username
+    const projectId = url.pathname.replace(/^\//, '')
+    if (!publicKey || !projectId) return null
+    return `${url.protocol}//${url.host}/api/${projectId}/security/?sentry_key=${publicKey}`
+  } catch {
+    return null
+  }
+}
+
+/**
  * Per-request CSP nonce proxy (#632, migrated from middleware.ts for Next.js 16).
  *
  * Generates a cryptographically random nonce for every request and embeds it
@@ -19,7 +39,13 @@ export function proxy(request: NextRequest) {
   // React's dev tooling evaluates strings; production stays nonce-only.
   const devEval = process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''
 
-  const csp = [
+  // #1430: no report-to/report-uri meant blocked scripts or styles failed
+  // silently in production. Only added when a DSN is actually configured,
+  // so there's never a reporting directive pointed nowhere.
+  const sentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN
+  const reportUri = sentryDsn ? sentryCspReportUri(sentryDsn) : null
+
+  const cspDirectives = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}'${devEval}`,
     "style-src 'self' 'unsafe-inline'",
@@ -29,7 +55,14 @@ export function proxy(request: NextRequest) {
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-  ].join('; ')
+  ]
+  if (reportUri) {
+    // report-uri is the legacy (but still widely supported) directive;
+    // report-to is the modern replacement, resolved against the
+    // Reporting-Endpoints header set below. Both point at the same URL.
+    cspDirectives.push(`report-uri ${reportUri}`, 'report-to csp-endpoint')
+  }
+  const csp = cspDirectives.join('; ')
 
   // Next.js reads the nonce from the *request* CSP header to stamp it on its own
   // inline scripts, and layout.tsx reads x-nonce via headers(). Without these
@@ -51,6 +84,16 @@ export function proxy(request: NextRequest) {
   response.headers.set('X-XSS-Protection', '1; mode=block')
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
   response.headers.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
+  // #1428: isolates this browsing context from cross-origin windows/openers
+  // and stops other origins from loading this app's own resources. Simple
+  // top-level navigation (the Ozow redirect, wallet deep links) is
+  // unaffected — only cross-origin window.opener access and cross-origin
+  // resource fetches of this app's own pages/assets are restricted.
+  response.headers.set('Cross-Origin-Opener-Policy', 'same-origin')
+  response.headers.set('Cross-Origin-Resource-Policy', 'same-origin')
+  if (reportUri) {
+    response.headers.set('Reporting-Endpoints', `csp-endpoint="${reportUri}"`)
+  }
 
   return response
 }

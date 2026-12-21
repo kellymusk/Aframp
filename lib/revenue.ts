@@ -9,6 +9,7 @@
 
 import type { Payment } from './api'
 import { STROOPS_PER_UNIT } from './money'
+import { captureError } from './observability'
 
 export interface DailyRevenueEntry {
   /** ISO calendar date (YYYY-MM-DD) this entry aggregates. */
@@ -47,10 +48,18 @@ function weekdayLabel(date: Date): string {
  */
 function stroopsToUnits(stroops: bigint, asset: string): number {
   if (stroops > MAX_SAFE_STROOPS) {
-    console.warn(
-      `[revenue] ${asset} daily total (${stroops} stroops) exceeds ` +
-        `Number.MAX_SAFE_INTEGER (${MAX_SAFE_STROOPS}); clamping to avoid ` +
-        `precision loss in the revenue chart.`
+    captureError(
+      new Error(
+        `[revenue] ${asset} daily total (${stroops} stroops) exceeds ` +
+          `Number.MAX_SAFE_INTEGER (${MAX_SAFE_STROOPS}); clamping to avoid ` +
+          `precision loss in the revenue chart.`
+      ),
+      {
+        context: 'revenue: daily total exceeds MAX_SAFE_INTEGER',
+        asset,
+        stroops: stroops.toString(),
+        maxSafeStroops: MAX_SAFE_STROOPS.toString(),
+      }
     )
     return Number(MAX_SAFE_STROOPS) / Number(STROOPS_PER_UNIT)
   }
@@ -81,7 +90,10 @@ export function buildDailyRevenue(
     days.push({ date: key, label: weekdayLabel(date), totals: {} })
   }
 
-  const earliest = days[0].date
+  // #1432: computed directly rather than days[0].date — the loop above
+  // always pushes exactly 7 entries starting at i=6, but
+  // noUncheckedIndexedAccess types any index read as possibly undefined.
+  const earliest = dateKey(new Date(now.getTime() - 6 * DAY_MS))
 
   for (const payment of payments) {
     if (payment.status !== 'confirmed') continue

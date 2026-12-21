@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { usePaymentPoller } from '../use-payment-poller'
 import { api } from '@/lib/api'
+import { captureError, log } from '@/lib/observability'
 import { toast } from 'sonner'
 
 let mockSession: { token: string; user_id: string } | null = {
@@ -25,6 +26,11 @@ jest.mock('sonner', () => ({
   toast: {
     success: jest.fn(),
   },
+}))
+
+jest.mock('@/lib/observability', () => ({
+  captureError: jest.fn(),
+  log: jest.fn(),
 }))
 
 describe('usePaymentPoller', () => {

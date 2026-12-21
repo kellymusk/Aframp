@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Download } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -40,8 +41,24 @@ const STATUS_LABEL = PAYMENT_STATUS_LABEL
 
 const FILTERABLE_STATUSES: PaymentStatus[] = ['detected', 'verified', 'confirmed', 'failed']
 
-function DebouncedSearchInput({ onSearch }: { onSearch: (query: string) => void }) {
-  const [query, setQuery] = useState('')
+function toValidStatus(raw: string | null): PaymentStatus | 'all' {
+  return raw && (FILTERABLE_STATUSES as string[]).includes(raw) ? (raw as PaymentStatus) : 'all'
+}
+
+function DebouncedSearchInput({
+  value,
+  onSearch,
+}: {
+  value: string
+  onSearch: (query: string) => void
+}) {
+  const [query, setQuery] = useState(value)
+
+  // Reset the visible text when the applied search changes from outside this
+  // input (e.g. the URL changed via browser back/forward).
+  useEffect(() => {
+    setQuery(value)
+  }, [value])
 
   useEffect(() => {
     const timeout = window.setTimeout(() => onSearch(query), 250)
@@ -61,6 +78,9 @@ function DebouncedSearchInput({ onSearch }: { onSearch: (query: string) => void 
 
 export default function TransactionsPage() {
   const { token } = useAuthenticatedSession()
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const [payments, setPayments] = useState<Payment[] | null>(null)
   const [refunds, setRefunds] = useState<Refund[]>([])
   const [refundingId, setRefundingId] = useState<string | null>(null)
@@ -72,10 +92,45 @@ export default function TransactionsPage() {
   const [refundRecipient, setRefundRecipient] = useState('')
   const [refundReason, setRefundReason] = useState('')
   const [refundFormError, setRefundFormError] = useState<string | null>(null)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<PaymentStatus | 'all'>('all')
-  const [fromDate, setFromDate] = useState('')
-  const [toDate, setToDate] = useState('')
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') ?? '')
+  const [statusFilter, setStatusFilter] = useState<PaymentStatus | 'all'>(() =>
+    toValidStatus(searchParams.get('status'))
+  )
+  const [fromDate, setFromDate] = useState(() => searchParams.get('from') ?? '')
+  const [toDate, setToDate] = useState(() => searchParams.get('to') ?? '')
+
+  // Tracks the latest searchParams without making the write-back effect
+  // below re-run merely because the URL changed (it reacts to the local
+  // filter state instead, see that effect's comment).
+  const searchParamsRef = useRef(searchParams)
+  searchParamsRef.current = searchParams
+
+  // URL -> local state: picks up the initial load and external navigation
+  // (browser back/forward) alike.
+  useEffect(() => {
+    setSearchQuery(searchParams.get('q') ?? '')
+    setStatusFilter(toValidStatus(searchParams.get('status')))
+    setFromDate(searchParams.get('from') ?? '')
+    setToDate(searchParams.get('to') ?? '')
+  }, [searchParams])
+
+  // Local state -> URL. Deliberately excludes `searchParams` from the
+  // dependency list: reacting to it here too would run this effect with a
+  // stale closure over the filter state on the very render that an external
+  // navigation lands on, re-applying the old filters and fighting back/
+  // forward. The effect above always resolves that render's local state to
+  // match the new URL first, and this effect then runs once state settles.
+  useEffect(() => {
+    const params = new URLSearchParams()
+    if (searchQuery) params.set('q', searchQuery)
+    if (statusFilter !== 'all') params.set('status', statusFilter)
+    if (fromDate) params.set('from', fromDate)
+    if (toDate) params.set('to', toDate)
+    const next = params.toString()
+    if (next === searchParamsRef.current.toString()) return
+    router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, statusFilter, fromDate, toDate, pathname, router])
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -244,7 +299,7 @@ export default function TransactionsPage() {
         <div className="mt-6 grid gap-3 sm:grid-cols-4">
           <div className="space-y-1 sm:col-span-2">
             <Label htmlFor="transaction-search">Search</Label>
-            <DebouncedSearchInput onSearch={setSearchQuery} />
+            <DebouncedSearchInput value={searchQuery} onSearch={setSearchQuery} />
           </div>
           <div className="space-y-1">
             <Label htmlFor="transaction-status">Payment status</Label>

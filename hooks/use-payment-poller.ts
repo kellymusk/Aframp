@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { api, Payment } from '@/lib/api'
 import { useSession } from '@/components/session-provider'
+import { captureError, log } from '@/lib/observability'
 
 export function usePaymentPoller(intervalMs = 30000) {
   const { session } = useSession()
@@ -67,7 +68,11 @@ export function usePaymentPoller(intervalMs = 30000) {
         if (!active) return
 
         // Silently catch polling errors to avoid disrupting the dashboard experience
-        console.error('[poller] Failed to fetch transactions:', err)
+        if (err instanceof Error) {
+          captureError(err, { context: 'use-payment-poller: transaction polling failed' })
+        } else {
+          log('warning', 'use-payment-poller: transaction polling failed', { error: String(err) })
+        }
       }
     }
 

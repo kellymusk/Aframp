@@ -8,7 +8,7 @@ import { formatDateTime } from '@/lib/format-date'
 import { formatStroops } from '@/lib/money'
 import { PAYMENT_STATUS_LABEL, paymentStatusVariant } from '@/lib/payment-status'
 
-export const RECENT_PAYMENTS_LIMIT = 5
+const RECENT_PAYMENTS_LIMIT = 5
 
 /** Newest payments first, capped at `limit`. */
 export function latestPayments(payments: Payment[], limit = RECENT_PAYMENTS_LIMIT): Payment[] {
