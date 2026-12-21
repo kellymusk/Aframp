@@ -1,0 +1,12 @@
+# Code owners are requested for review automatically when a pull request
+# changes a file they own. When several patterns match a file, the last one wins.
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Default owners for everything not matched below
+*                     @kelly-musk @henrypeters
+
+# Security-sensitive paths
+/proxy.ts             @kelly-musk @henrypeters
+/next.config.mjs      @kelly-musk @henrypeters
+/.github/workflows/   @kelly-musk @henrypeters
+/app/api/             @kelly-musk @henrypeters
