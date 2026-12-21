@@ -32,6 +32,13 @@ jest.mock('@/components/session-provider', () => ({
   useAuthenticatedSession: () => ({ token: 'test-token' }),
 }))
 
+const mockRouterReplace = jest.fn()
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: mockRouterReplace }),
+  usePathname: () => '/transactions',
+  useSearchParams: () => new URLSearchParams(),
+}))
+
 const mockListTransactions = api.listTransactions as jest.Mock
 const mockGetBalances = api.getBalances as jest.Mock
 const mockListRefunds = api.listRefunds as jest.Mock

@@ -51,6 +51,15 @@ const nextConfig = {
       },
     ]
   },
+  redirects() {
+    return [
+      {
+        source: '/landing',
+        destination: '/',
+        permanent: true,
+      },
+    ]
+  },
   headers() {
     // NOTE: The Content-Security-Policy header with per-request nonce is now
     // set by proxy.ts (#632, formerly middleware.ts). The static-file entries below apply only to
@@ -71,6 +80,10 @@ const nextConfig = {
           { key: 'X-XSS-Protection', value: '1; mode=block' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+          // #1428: mirrors proxy.ts's COOP/CORP for the static assets
+          // (_next/static, etc.) that bypass the proxy entirely.
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+          { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
         ],
       },
     ]

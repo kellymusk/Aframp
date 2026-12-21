@@ -1,12 +1,20 @@
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 
-const COOKIE_NAME = 'aframp.session'
+// #1427: __Host- makes the browser enforce Secure, Path=/ and no Domain on
+// this cookie, so a sibling subdomain can't set or shadow it. __Host-
+// cookies are rejected outright unless Secure is actually set, which dev
+// (plain http) never has — so dev keeps the unprefixed name.
+const LEGACY_COOKIE_NAME = 'aframp.session'
+const COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-aframp.session' : LEGACY_COOKIE_NAME
 const COOKIE_MAX_AGE = 60 * 60 * 24 // 24 hours, matching JWT expiry
 
 export async function GET() {
   const cookieStore = await cookies()
-  const value = cookieStore.get(COOKIE_NAME)?.value
+  // Migration window: a session set before this change only has the
+  // legacy, unprefixed cookie. Read it once as a fallback; the next POST
+  // (sign-in, or a refresh) rewrites it under COOKIE_NAME.
+  const value = cookieStore.get(COOKIE_NAME)?.value ?? cookieStore.get(LEGACY_COOKIE_NAME)?.value
   if (!value) return NextResponse.json(null)
   try {
     return NextResponse.json(JSON.parse(value))
@@ -42,11 +50,17 @@ export async function POST(request: NextRequest) {
     maxAge: COOKIE_MAX_AGE,
     path: '/',
   })
+  // Complete the migration: drop the legacy cookie so a stale copy never
+  // lingers once this browser has the __Host- one.
+  if (COOKIE_NAME !== LEGACY_COOKIE_NAME) cookieStore.delete(LEGACY_COOKIE_NAME)
   return NextResponse.json({ ok: true })
 }
 
 export async function DELETE() {
   const cookieStore = await cookies()
   cookieStore.delete(COOKIE_NAME)
+  // Sign-out must clear whichever cookie this browser is still holding,
+  // even mid-migration.
+  if (COOKIE_NAME !== LEGACY_COOKIE_NAME) cookieStore.delete(LEGACY_COOKIE_NAME)
   return NextResponse.json({ ok: true })
 }

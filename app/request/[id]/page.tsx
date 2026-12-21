@@ -22,6 +22,18 @@ export default function PaymentRequestPage({ params }: { params: Promise<{ id: s
   const { request, error, reload, setRequest } = usePaymentRequestPolling(id)
   const remaining = useCountdown(request)
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const qrContainerRef = useRef<HTMLDivElement>(null)
+
+  // #1434: react-qr-code renders a plain <svg> — serialize it directly
+  // rather than round-tripping through a <canvas>, which avoids an
+  // async image-load step and keeps the download crisp at any size.
+  const downloadQr = useCallback(() => {
+    const svg = qrContainerRef.current?.querySelector('svg')
+    if (!svg) return
+    const serialized = new XMLSerializer().serializeToString(svg)
+    const blob = new Blob([serialized], { type: 'image/svg+xml' })
+    downloadBlob(blob, `payment-request-${id}.svg`)
+  }, [id])
 
   if (error && !request) {
     return (

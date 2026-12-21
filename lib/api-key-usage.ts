@@ -17,9 +17,11 @@ export function formatLastUsedAt(lastUsedAt: string | null, now = new Date()): s
   if (!Number.isFinite(timestamp)) return 'Unknown'
 
   const deltaSeconds = Math.round((timestamp - now.getTime()) / 1000)
+  // #1432: relativeTimeUnits is a fixed, non-empty literal array above, so
+  // its last index is provably always defined.
   const unit =
     relativeTimeUnits.find(({ seconds }) => Math.abs(deltaSeconds) >= seconds) ??
-    relativeTimeUnits[relativeTimeUnits.length - 1]
+    relativeTimeUnits[relativeTimeUnits.length - 1]!
 
   return new Intl.RelativeTimeFormat('en', { numeric: 'always' }).format(
     Math.round(deltaSeconds / unit.seconds),

@@ -22,8 +22,8 @@ describe('useTransactionHistory', () => {
       result.current.onSortChange('amount')
     })
 
-    expect(result.current.sortedTransactions[0].id).toBe('ONR-240132')
-    expect(result.current.sortedTransactions[0].amount).toBe(10000)
+    expect(result.current.sortedTransactions[0]!.id).toBe('ONR-240132')
+    expect(result.current.sortedTransactions[0]!.amount).toBe(10000)
 
     expect(result.current.totalPages).toBe(1)
   })
@@ -71,7 +71,7 @@ describe('useTransactionHistory', () => {
   })
 
   it('filters by transaction type', () => {
-    const type = mockTransactions[0].type
+    const type = mockTransactions[0]!.type
     const { result } = renderHook(() =>
       useTransactionHistory({ transactions: mockTransactions, pageSize: 50 })
     )

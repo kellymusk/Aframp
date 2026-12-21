@@ -8,7 +8,7 @@
  * on the customer's own device.
  */
 
-export const SEP7_SCHEME = 'web+stellar:'
+const SEP7_SCHEME = 'web+stellar:'
 
 /** Narrows `string | null` to a confirmed, well-formed SEP-7 URI. */
 export function isValidSep7Uri(uri: string | null | undefined): uri is string {
