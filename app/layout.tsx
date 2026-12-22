@@ -6,9 +6,7 @@ import { Atkinson_Hyperlegible } from 'next/font/google'
 import { ThemeProvider } from '@/components/theme-provider'
 import { SessionProvider } from '@/components/session-provider'
 import { InstallPromptBanner } from '@/components/pwa/install-prompt-banner'
-import { defaultLocale, isLocale, LOCALE_COOKIE } from '@/i18n/config'
-import enMessages from '@/messages/en.json'
-import frMessages from '@/messages/fr.json'
+import { VercelAnalytics } from '@/components/analytics/vercel-analytics'
 import './globals.css'
 
 // The Aframp brand typeface — picked for legibility at small sizes,
@@ -59,10 +57,9 @@ export default async function RootLayout({
           disableTransitionOnChange
           nonce={nonce}
         >
-          <NextIntlClientProvider locale={locale} messages={messages}>
-            <SessionProvider>{children}</SessionProvider>
-            <InstallPromptBanner />
-          </NextIntlClientProvider>
+          <SessionProvider>{children}</SessionProvider>
+          <InstallPromptBanner />
+          <VercelAnalytics />
         </ThemeProvider>
         <ServiceWorkerRegistrar nonce={nonce} />
       </body>
