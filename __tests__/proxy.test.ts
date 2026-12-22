@@ -38,6 +38,15 @@ describe('CSP nonce proxy (#632)', () => {
     expect(scriptSrc).toMatch(/'nonce-[A-Za-z0-9_-]+'/)
   })
 
+  it('allows mainnet and testnet Stellar status endpoints in connect-src', async () => {
+    const res = await proxy(makeRequest('/'))
+    const csp = res.headers.get('content-security-policy') ?? ''
+    const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src'))
+
+    expect(connectSrc).toContain('https://status.stellar.org')
+    expect(connectSrc).toContain('https://status.testnet.stellar.org')
+  })
+
   it('forwards the nonce in the x-nonce response header', async () => {
     const res = await proxy(makeRequest('/'))
     const nonce = res.headers.get('x-nonce')
