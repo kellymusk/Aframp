@@ -43,6 +43,9 @@ jobs:
       - name: Run Prettier Check
         run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run format:check
 
+      - name: Run dead code check
+        run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run lint:deadcode
+
   security:
     name: Security Audit
     runs-on: ubuntu-latest
