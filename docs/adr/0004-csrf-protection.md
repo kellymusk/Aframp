@@ -150,8 +150,11 @@ XSS is the relevant threat. Aframp mitigates this with:
    clickjacking, which could be used to trick users into performing authenticated
    actions.
 
-4. **`X-XSS-Protection: 1; mode=block`** — legacy browser XSS filter as a
-   defence-in-depth measure.
+4. **`X-XSS-Protection: 0`** — the legacy XSS auditor is explicitly
+   disabled. It is deprecated and, in old browsers, an enabled filter can
+   itself introduce XSS; OWASP recommends sending `0` (or omitting the header
+   entirely). Modern browsers ignore it, and XSS defense is handled by the
+   nonce-based CSP.
 
 5. **Short token lifetime** — JWTs expire after 24 hours with no refresh token
    path. There is no `remember me` or persistent token. A stolen token has a
