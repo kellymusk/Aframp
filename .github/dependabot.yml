@@ -94,9 +94,75 @@ updates:
       - dependency-type: 'direct'
       - dependency-type: 'indirect'
 
+  - package-ecosystem: 'npm'
+    directory: '/'
+    target-branch: 'main'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '09:00'
+      timezone: 'Africa/Lagos'
+    open-pull-requests-limit: 10
+    labels:
+      - 'dependencies'
+      - 'security'
+    assignees:
+      - 'kellymusk'
+    commit-message:
+      prefix: 'fix'
+      prefix-development: 'chore'
+      include: 'scope'
+    groups:
+      stellar:
+        patterns:
+          - '@stellar/*'
+        update-types:
+          - 'minor'
+          - 'patch'
+      react:
+        patterns:
+          - 'react'
+          - 'react-dom'
+          - '@types/react'
+          - '@types/react-dom'
+        update-types:
+          - 'minor'
+          - 'patch'
+      radix:
+        patterns:
+          - '@radix-ui/*'
+        update-types:
+          - 'minor'
+          - 'patch'
+    ignore:
+      - dependency-name: 'next'
+        update-types: ['version-update:semver-major']
+    allow:
+      - dependency-type: 'direct'
+      - dependency-type: 'indirect'
+
   - package-ecosystem: 'docker'
     directory: '/'
     target-branch: 'dev-frontend'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '09:00'
+      timezone: 'Africa/Lagos'
+    labels:
+      - 'docker'
+      - 'security'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+    groups:
+      docker-base-images:
+        patterns:
+          - '*'
+
+  - package-ecosystem: 'docker'
+    directory: '/'
+    target-branch: 'main'
     schedule:
       interval: 'weekly'
       day: 'monday'
@@ -118,6 +184,7 @@ updates:
   # and the trailing version comment.
   - package-ecosystem: 'github-actions'
     directory: '/'
+    target-branch: 'main'
     schedule:
       interval: 'weekly'
       day: 'monday'

@@ -48,6 +48,9 @@ jobs:
       - name: Check env docs are in sync
         run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run check:env-docs
 
+      - name: Run dead code check
+        run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run lint:deadcode
+
   security:
     name: Security Audit
     runs-on: ubuntu-latest
@@ -399,6 +402,80 @@ jobs:
           # that any env-var assertions pass at build time.
           NEXT_PUBLIC_CNGN_ISSUER: ${{ secrets.MAINNET_CNGN_ISSUER }}
           NEXT_PUBLIC_USDC_ISSUER: ${{ secrets.MAINNET_USDC_ISSUER }}
+
+  # ── Production image ───────────────────────────────────────────────────────
+  # Every other job builds the app on the runner or uses Dockerfile.test, so a
+  # broken production Dockerfile (or scripts/healthcheck.js) would only show up
+  # on deploy. This job builds the real image, starts it and waits for Docker
+  # to report it healthy, using the HEALTHCHECK defined in the Dockerfile.
+  #
+  # The job always runs on pull requests so it always reports a status, but the
+  # build itself is skipped unless the PR touches Docker or app code.
+  docker-build:
+    name: Docker Build & Health Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Detect Docker or app code changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          matches=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -E \
+            '^(Dockerfile[^/]*|\.dockerignore|package(-lock)?\.json|next\.config\.mjs|proxy\.ts|tsconfig\.json|postcss\.config\.mjs|instrumentation(-client)?\.ts|sentry\.[a-z]+\.config\.ts|scripts/healthcheck\.js|\.github/workflows/ci\.yml|(app|components|hooks|lib|public|styles|types)/.*)$' \
+            || true)
+          if [ -n "$matches" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "Docker or app code changed:"
+            echo "$matches"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "No Docker or app code changes; skipping the image build."
+          fi
+
+      # NEXT_API_URL is baked into the /backend rewrite at build time. The URL
+      # only has to be valid: the health check never calls the backend.
+      - name: Build production image
+        if: steps.changes.outputs.relevant == 'true'
+        run: docker build --build-arg NEXT_API_URL=http://backend.invalid -t aframp-prod-check .
+
+      - name: Start container
+        if: steps.changes.outputs.relevant == 'true'
+        run: docker run -d --name aframp-prod-check aframp-prod-check
+
+      - name: Wait for the container to become healthy
+        if: steps.changes.outputs.relevant == 'true'
+        run: |
+          healthy=false
+          for i in $(seq 1 36); do
+            running=$(docker inspect --format '{{.State.Running}}' aframp-prod-check)
+            status=$(docker inspect --format '{{.State.Health.Status}}' aframp-prod-check)
+            echo "[$((i * 5))s] running=$running health=$status"
+            if [ "$status" = "healthy" ]; then
+              healthy=true
+              break
+            fi
+            if [ "$running" != "true" ] || [ "$status" = "unhealthy" ]; then
+              break
+            fi
+            sleep 5
+          done
+          if [ "$healthy" != "true" ]; then
+            echo "::error::The production image did not become healthy."
+            docker inspect --format '{{json .State.Health}}' aframp-prod-check
+            docker logs aframp-prod-check
+            exit 1
+          fi
+
+      - name: Remove container
+        if: always() && steps.changes.outputs.relevant == 'true'
+        run: docker rm -f aframp-prod-check
 
   lighthouse:
     name: Lighthouse CI (90+ all categories)

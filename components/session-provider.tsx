@@ -86,7 +86,8 @@ async function clearCookie(): Promise<void> {
 }
 
 /** #635: resolve after `promise` settles or after `ms`, whichever comes first. */
-function withTimeout(promise: Promise<unknown>, ms: number): Promise<void> {
+/** Exported only for a direct unit test — both real call sites below `.catch()` their promise first. */
+export function withTimeout(promise: Promise<unknown>, ms: number): Promise<void> {
   return new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ms)
     promise.then(

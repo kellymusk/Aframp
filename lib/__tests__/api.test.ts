@@ -363,6 +363,12 @@ describe('api', () => {
     )
   })
 
+  it('createPaymentRequest forwards allow_partial when true', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}))
+    await api.createPaymentRequest('tok', 5n, undefined, undefined, true)
+    expect(fetchMock.mock.calls[0][1].body).toBe('{"amount_stroops":5,"allow_partial":true}')
+  })
+
   it('cancelPaymentRequest posts to the cancel endpoint with the token', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ status: 'cancelled' }))
     await api.cancelPaymentRequest('tok', 'req-1')
@@ -518,6 +524,22 @@ describe('api', () => {
     expect(init.body).toBe('{"new_email":"new@example.com"}')
   })
 
+  it('changePhone posts the new number to start a challenge', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ challenge_id: 'chal-1', expires_in_secs: 300 }))
+    await api.changePhone('tok', { new_phone: '+15551234567' })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/backend/me/phone')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe('{"new_phone":"+15551234567"}')
+  })
+
+  it('changePhone posts a challenge code to complete the change', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: 'phone updated' }))
+    const res = await api.changePhone('tok', { challenge_id: 'chal-1', code: '123456' })
+    expect(fetchMock.mock.calls[0][1].body).toBe('{"challenge_id":"chal-1","code":"123456"}')
+    expect(res).toEqual({ message: 'phone updated' })
+  })
+
   it('deleteAccount sends DELETE to /me', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ message: 'account deleted' }))
     await api.deleteAccount('tok')
@@ -556,11 +578,29 @@ describe('api', () => {
     expect(res).toEqual({ enabled: true })
   })
 
+  it('listAuditLogEvents GETs /audit-log', async () => {
+    const events = [{ id: 'evt-1', created_at: '2026-01-01T00:00:00Z', event_type: 'sign-in' }]
+    fetchMock.mockResolvedValue(jsonResponse(events))
+    const res = await api.listAuditLogEvents('tok')
+    expect(fetchMock.mock.calls[0][0]).toBe('/backend/audit-log')
+    expect(res).toEqual(events)
+  })
+
   it('getRemittanceFeeEstimate GETs /remittance/estimate with query params', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ fee_stroops: 10, network_fee_stroops: 1, total_stroops: 11 })
     )
     await api.getRemittanceFeeEstimate('tok', 500n, 'XLM')
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      '/backend/remittance/estimate?amount_stroops=500&asset=XLM'
+    )
+  })
+
+  it('getRemittanceFeeEstimate defaults the asset to XLM when omitted', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ fee_stroops: 10, network_fee_stroops: 1, total_stroops: 11 })
+    )
+    await api.getRemittanceFeeEstimate('tok', 500n)
     expect(fetchMock.mock.calls[0][0]).toBe(
       '/backend/remittance/estimate?amount_stroops=500&asset=XLM'
     )
@@ -588,6 +628,23 @@ describe('api', () => {
       await api.createPaymentRequest('tok-a', 4n)
       for (let i = 0; i < 4; i++) expect(typeof keyOf(i)).toBe('string')
       expect(new Set([0, 1, 2, 3].map(keyOf)).size).toBe(4)
+    })
+
+    it('still generates a key when crypto.randomUUID is unavailable', async () => {
+      const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+      Object.defineProperty(globalThis, 'crypto', {
+        value: {},
+        configurable: true,
+        writable: true,
+      })
+      try {
+        fetchMock.mockResolvedValue(jsonResponse({}))
+        await api.createPaymentRequest('tok-no-crypto', 42n)
+        expect(typeof keyOf(0)).toBe('string')
+        expect(keyOf(0).length).toBeGreaterThan(0)
+      } finally {
+        if (originalDescriptor) Object.defineProperty(globalThis, 'crypto', originalDescriptor)
+      }
     })
 
     it('reuses the key when the same intent is retried after an unknown outcome', async () => {
