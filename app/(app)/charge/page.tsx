@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Delete, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api, ApiError } from '@/lib/api'
 import { DECIMALS, parseAmountToStroops } from '@/lib/money'
 import { useAuthenticatedSession } from '@/components/session-provider'
-import { type ExchangeRateState } from '@/types/onramp'
+import { useXlmNgnRate } from '@/hooks/use-xlm-ngn-rate'
 import { calculateFiatEquivalent } from '@/lib/charge'
 import { APP_LOCALE } from '@/lib/locale'
 import { cn } from '@/lib/utils'
@@ -22,8 +22,6 @@ const ASSET = 'XLM'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'backspace'] as const
 
-const REFRESH_INTERVAL_SECONDS = 30
-
 export default function ChargePage() {
   const { token } = useAuthenticatedSession()
   const router = useRouter()
@@ -32,99 +30,7 @@ export default function ChargePage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const [rateState, setRateState] = useState<ExchangeRateState>({
-    data: null,
-    isLoading: false,
-    error: null,
-    countdown: REFRESH_INTERVAL_SECONDS,
-    warning: null,
-  })
-
-  const rateControllerRef = useRef<AbortController | null>(null)
-
-  const fetchRate = useCallback(async () => {
-    rateControllerRef.current?.abort()
-    const controller = new AbortController()
-    rateControllerRef.current = controller
-
-    setRateState((prev) => ({ ...prev, isLoading: true }))
-    try {
-      const res = await fetch(
-        'https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=ngn',
-        { signal: controller.signal }
-      )
-      if (!res.ok) throw new Error('API error')
-      const json = (await res.json()) as { stellar?: { ngn?: number } }
-      const rate = json?.stellar?.ngn
-      if (typeof rate !== 'number') throw new Error('Invalid rate format')
-
-      if (controller.signal.aborted) return
-
-      setRateState({
-        data: {
-          fiat: 'NGN',
-          asset: 'XLM',
-          rate,
-          lastUpdated: Date.now(),
-          source: 'coingecko',
-        },
-        isLoading: false,
-        error: null,
-        countdown: REFRESH_INTERVAL_SECONDS,
-        warning: null,
-      })
-    } catch (cause) {
-      if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) {
-        return
-      }
-      setRateState((prev) => {
-        if (prev.data) {
-          return {
-            ...prev,
-            isLoading: false,
-            error: 'Failed to refresh exchange rate',
-            warning: 'Rate may be stale',
-            countdown: REFRESH_INTERVAL_SECONDS,
-          }
-        }
-        return {
-          ...prev,
-          isLoading: false,
-          error: 'Unable to load current exchange rate',
-          warning: null,
-          countdown: REFRESH_INTERVAL_SECONDS,
-        }
-      })
-    }
-  }, [])
-
-  useEffect(() => {
-    void fetchRate()
-  }, [fetchRate])
-
-  useEffect(() => {
-    return () => {
-      rateControllerRef.current?.abort()
-      rateControllerRef.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setRateState((prev) => ({
-        ...prev,
-        countdown: prev.countdown > 1 ? prev.countdown - 1 : 0,
-      }))
-    }, 1000)
-
-    return () => clearInterval(timer)
-  }, [])
-
-  useEffect(() => {
-    if (rateState.countdown === 0) {
-      void fetchRate()
-    }
-  }, [rateState.countdown, fetchRate])
+  const { rateState, refresh: fetchRate } = useXlmNgnRate()
 
   const stroops = parseAmountToStroops(input)
   const canCharge = stroops !== null && stroops > 0n && !submitting
