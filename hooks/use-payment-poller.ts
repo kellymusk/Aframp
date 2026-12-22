@@ -76,13 +76,36 @@ export function usePaymentPoller(intervalMs = 30000) {
       }
     }
 
-    // Poll immediately on mount/session change, then set interval
-    pollTransactions()
-    const timer = setInterval(pollTransactions, intervalMs)
+    // Only poll while the tab is visible. While hidden the interval is
+    // stopped entirely; on return we poll once immediately and restart it.
+    let timer: ReturnType<typeof setInterval> | undefined
+
+    const stop = () => {
+      clearInterval(timer)
+      timer = undefined
+    }
+
+    const start = () => {
+      stop()
+      void pollTransactions()
+      timer = setInterval(() => {
+        if (!document.hidden) void pollTransactions()
+      }, intervalMs)
+    }
+
+    const onVisibilityChange = () => {
+      if (document.hidden) stop()
+      else start()
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    // Poll immediately on mount/session change (unless the tab is hidden).
+    if (!document.hidden) start()
 
     return () => {
       active = false
-      clearInterval(timer)
+      stop()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [session?.token, intervalMs])
 }

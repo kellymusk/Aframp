@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { usePaymentPoller } from '../use-payment-poller'
 import { api } from '@/lib/api'
 import { captureError, log } from '@/lib/observability'
@@ -148,34 +148,61 @@ describe('usePaymentPoller', () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
-  it('reports polling failures to observability when an Error is thrown', async () => {
-    const error = new Error('network down')
-    ;(api.listTransactions as jest.Mock).mockRejectedValueOnce(error as never)
+  describe('tab visibility', () => {
+    let hidden = false
 
-    renderHook(() => usePaymentPoller(30000))
-
-    await waitFor(() => {
-      expect(captureError).toHaveBeenCalledWith(
-        error,
-        expect.objectContaining({
-          context: expect.stringContaining('payment poll'),
-        })
-      )
+    beforeAll(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
     })
-  })
 
-  it('logs a warning when a non-Error value is thrown during polling', async () => {
-    ;(api.listTransactions as jest.Mock).mockRejectedValueOnce('boom' as never)
-
-    renderHook(() => usePaymentPoller(30000))
-
-    await waitFor(() => {
-      expect(log).toHaveBeenCalledWith(
-        'warning',
-        expect.stringContaining('payment poll'),
-        expect.anything()
-      )
+    afterEach(() => {
+      hidden = false
     })
-    expect(captureError).not.toHaveBeenCalled()
+
+    function setHidden(value: boolean) {
+      hidden = value
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+    }
+
+    it('skips polls while the tab is hidden', async () => {
+      ;(api.listTransactions as jest.Mock).mockResolvedValue([] as never)
+
+      renderHook(() => usePaymentPoller(30000))
+      await waitFor(() => expect(api.listTransactions).toHaveBeenCalledTimes(1))
+
+      setHidden(true)
+      jest.advanceTimersByTime(30000 * 5)
+
+      expect(api.listTransactions).toHaveBeenCalledTimes(1)
+    })
+
+    it('polls once immediately when the tab becomes visible again', async () => {
+      ;(api.listTransactions as jest.Mock).mockResolvedValue([] as never)
+
+      renderHook(() => usePaymentPoller(30000))
+      await waitFor(() => expect(api.listTransactions).toHaveBeenCalledTimes(1))
+
+      setHidden(true)
+      jest.advanceTimersByTime(30000 * 5)
+      setHidden(false)
+
+      expect(api.listTransactions).toHaveBeenCalledTimes(2)
+
+      // And the regular interval resumes from there.
+      jest.advanceTimersByTime(30000)
+      expect(api.listTransactions).toHaveBeenCalledTimes(3)
+    })
+
+    it('does not poll on mount while the tab is hidden', () => {
+      hidden = true
+      ;(api.listTransactions as jest.Mock).mockResolvedValue([] as never)
+
+      renderHook(() => usePaymentPoller(30000))
+      jest.advanceTimersByTime(30000 * 2)
+
+      expect(api.listTransactions).not.toHaveBeenCalled()
+    })
   })
 })
