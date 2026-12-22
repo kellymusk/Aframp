@@ -15,6 +15,7 @@ import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklis
 import { api, type Payment, type PaymentRequest, type Wallet, type Withdrawal } from '@/lib/api'
 import { useAuthenticatedSession } from '@/components/session-provider'
 import { useDataLoader } from '@/hooks/use-data-loader'
+import { useXlmNgnRate } from '@/hooks/use-xlm-ngn-rate'
 import { useMemo } from 'react'
 
 // recharts is ~150 KB gzipped, so load the chart after the dashboard renders.
@@ -38,6 +39,7 @@ interface DashboardData {
 
 export default function HomePage() {
   const { token } = useAuthenticatedSession()
+  const { rate } = useXlmNgnRate()
 
   const { data, error, loading, reload } = useDataLoader<DashboardData>(
     ['dashboard', token],
@@ -122,7 +124,7 @@ export default function HomePage() {
         </section>
 
         <div className="space-y-5">
-          <QuickConvert openRequests={openRequests} />
+          <QuickConvert openRequests={openRequests} rate={rate} />
           <ActivityHighlights payments={payments} openRequestCount={openRequests.length} />
         </div>
       </div>

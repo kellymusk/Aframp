@@ -4,8 +4,10 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Menu, X } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 
 import { AframpMark } from '@/components/brand/aframp-mark'
+import { LanguageSwitcher } from '@/components/i18n/language-switcher'
 import { cn } from '@/lib/utils'
 
 export interface NavLink {
@@ -35,6 +37,7 @@ export function isActive(pathname: string, link: NavLink) {
  */
 export function NavShell({ subtitle, links, badge, footer }: NavShellProps) {
   const pathname = usePathname()
+  const t = useTranslations('nav')
   const [open, setOpen] = useState(false)
 
   // Close the drawer after navigating.
@@ -58,7 +61,7 @@ export function NavShell({ subtitle, links, badge, footer }: NavShellProps) {
       </div>
       <p className="text-dim mt-1.5 px-1 text-xs">{subtitle}</p>
 
-      <nav aria-label="Main" className="mt-8 space-y-1">
+      <nav aria-label={t('main')} className="mt-8 space-y-1">
         {links.map((link) => {
           const active = isActive(pathname, link)
           const Icon = link.icon
@@ -81,7 +84,10 @@ export function NavShell({ subtitle, links, badge, footer }: NavShellProps) {
         })}
       </nav>
 
-      <div className="mt-auto space-y-3 pt-6">{footer}</div>
+      <div className="mt-auto space-y-3 pt-6">
+        <LanguageSwitcher />
+        {footer}
+      </div>
     </>
   )
 
@@ -91,7 +97,7 @@ export function NavShell({ subtitle, links, badge, footer }: NavShellProps) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Open menu"
+          aria-label={t('openMenu')}
           aria-expanded={open}
           className="hover:bg-raised -ml-2 rounded-lg p-2 text-white"
         >
@@ -107,16 +113,16 @@ export function NavShell({ subtitle, links, badge, footer }: NavShellProps) {
           className="fixed inset-0 z-50 lg:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Menu"
+          aria-label={t('menu')}
         >
           <button
             type="button"
-            aria-label="Close menu"
+            aria-label={t('closeMenu')}
             className="absolute inset-0 bg-black/60"
             onClick={() => setOpen(false)}
           />
           <aside
-            aria-label="Main"
+            aria-label={t('main')}
             className="bg-rail border-hairline absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col overflow-y-auto border-r p-4 pb-6"
           >
             <button
@@ -133,7 +139,7 @@ export function NavShell({ subtitle, links, badge, footer }: NavShellProps) {
       )}
 
       <aside
-        aria-label="Main"
+        aria-label={t('main')}
         className="bg-rail border-hairline sticky top-0 hidden h-dvh w-[260px] shrink-0 flex-col overflow-y-auto border-r p-4 pb-6 lg:flex"
       >
         {!open && content}

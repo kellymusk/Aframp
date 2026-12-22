@@ -1,5 +1,6 @@
 import { withSentryConfig } from '@sentry/nextjs/config'
 import withBundleAnalyzer from '@next/bundle-analyzer'
+import createNextIntlPlugin from 'next-intl/plugin'
 import { resolveBackendUrl } from './lib/config/backend-url.mjs'
 
 /** @type {import('next').NextConfig} */
@@ -51,6 +52,15 @@ const nextConfig = {
       },
     ]
   },
+  redirects() {
+    return [
+      {
+        source: '/landing',
+        destination: '/',
+        permanent: true,
+      },
+    ]
+  },
   headers() {
     // NOTE: The Content-Security-Policy header with per-request nonce is now
     // set by proxy.ts (#632, formerly middleware.ts). The static-file entries below apply only to
@@ -71,6 +81,10 @@ const nextConfig = {
           { key: 'X-XSS-Protection', value: '1; mode=block' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+          // #1428: mirrors proxy.ts's COOP/CORP for the static assets
+          // (_next/static, etc.) that bypass the proxy entirely.
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+          { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
         ],
       },
     ]
@@ -82,4 +96,6 @@ const withAnalyzer = withBundleAnalyzer({
   openAnalyzer: false,
 })
 
-export default withSentryConfig(withAnalyzer(nextConfig))
+const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
+
+export default withNextIntl(withSentryConfig(withAnalyzer(nextConfig)))

@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 import userEvent from '@testing-library/user-event'
 import AdminLayout from '@/app/(app)/admin/layout'
+import enMessages from '@/messages/en.json'
 import { useSession } from '@/components/session-provider'
 import { ApiError } from '@/lib/api'
 
@@ -46,9 +48,11 @@ describe('AdminLayout', () => {
 
   function renderLayout() {
     return render(
-      <AdminLayout>
-        <div>Admin content</div>
-      </AdminLayout>
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <AdminLayout>
+          <div>Admin content</div>
+        </AdminLayout>
+      </NextIntlClientProvider>
     )
   }
 

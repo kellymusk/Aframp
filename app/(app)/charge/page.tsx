@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Delete, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api, ApiError } from '@/lib/api'
 import { DECIMALS, parseAmountToStroops } from '@/lib/money'
 import { useAuthenticatedSession } from '@/components/session-provider'
-import { type ExchangeRateState } from '@/types/onramp'
+import { useXlmNgnRate } from '@/hooks/use-xlm-ngn-rate'
 import { calculateFiatEquivalent } from '@/lib/charge'
 import { APP_LOCALE } from '@/lib/locale'
 import { cn } from '@/lib/utils'
@@ -22,8 +22,6 @@ const ASSET = 'XLM'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'backspace'] as const
 
-const REFRESH_INTERVAL_SECONDS = 30
-
 export default function ChargePage() {
   const { token } = useAuthenticatedSession()
   const router = useRouter()
@@ -32,85 +30,12 @@ export default function ChargePage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const [rateState, setRateState] = useState<ExchangeRateState>({
-    data: null,
-    isLoading: false,
-    error: null,
-    countdown: REFRESH_INTERVAL_SECONDS,
-    warning: null,
-  })
-
-  const fetchRate = useCallback(async () => {
-    setRateState((prev) => ({ ...prev, isLoading: true }))
-    try {
-      const res = await fetch(
-        'https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=ngn'
-      )
-      if (!res.ok) throw new Error('API error')
-      const json = (await res.json()) as { stellar?: { ngn?: number } }
-      const rate = json?.stellar?.ngn
-      if (typeof rate !== 'number') throw new Error('Invalid rate format')
-
-      setRateState({
-        data: {
-          fiat: 'NGN',
-          asset: 'XLM',
-          rate,
-          lastUpdated: Date.now(),
-          source: 'coingecko',
-        },
-        isLoading: false,
-        error: null,
-        countdown: REFRESH_INTERVAL_SECONDS,
-        warning: null,
-      })
-    } catch {
-      setRateState((prev) => {
-        if (prev.data) {
-          return {
-            ...prev,
-            isLoading: false,
-            error: 'Failed to refresh exchange rate',
-            warning: 'Rate may be stale',
-            countdown: REFRESH_INTERVAL_SECONDS,
-          }
-        }
-        return {
-          ...prev,
-          isLoading: false,
-          error: 'Unable to load current exchange rate',
-          warning: null,
-          countdown: REFRESH_INTERVAL_SECONDS,
-        }
-      })
-    }
-  }, [])
-
-  useEffect(() => {
-    void fetchRate()
-  }, [fetchRate])
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setRateState((prev) => ({
-        ...prev,
-        countdown: prev.countdown > 1 ? prev.countdown - 1 : 0,
-      }))
-    }, 1000)
-
-    return () => clearInterval(timer)
-  }, [])
-
-  useEffect(() => {
-    if (rateState.countdown === 0) {
-      void fetchRate()
-    }
-  }, [rateState.countdown, fetchRate])
+  const { rateState, refresh: fetchRate } = useXlmNgnRate()
 
   const stroops = parseAmountToStroops(input)
   const canCharge = stroops !== null && stroops > 0n && !submitting
 
-  function press(key: (typeof KEYS)[number]) {
+  const press = useCallback((key: (typeof KEYS)[number]) => {
     setError(null)
     setInput((current) => {
       if (key === 'backspace') return current.slice(0, -1)
@@ -121,9 +46,9 @@ export default function ChargePage() {
       if (current === '0') return key
       return current + key
     })
-  }
+  }, [])
 
-  async function charge() {
+  const charge = useCallback(async () => {
     if (stroops === null || stroops <= 0n) return
     setSubmitting(true)
     setError(null)
@@ -138,7 +63,39 @@ export default function ChargePage() {
       }
       setSubmitting(false)
     }
-  }
+  }, [stroops, token, allowPartial, router])
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+
+      if (event.key === 'Backspace') {
+        event.preventDefault()
+        press('backspace')
+        return
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        if (canCharge) void charge()
+        return
+      }
+      if (event.key === '.') {
+        event.preventDefault()
+        press('.')
+        return
+      }
+      if (/^[0-9]$/.test(event.key)) {
+        event.preventDefault()
+        press(event.key as (typeof KEYS)[number])
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [press, charge, canCharge])
 
   return (
     <div className="mx-auto flex min-h-full max-w-sm flex-col gap-6">

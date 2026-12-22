@@ -24,7 +24,10 @@ export function AmountWidget() {
   function handleChange(raw: string) {
     // Keep digits and the first decimal point only, with at most 2 decimals.
     const cleaned = raw.replace(/[^0-9.]/g, '')
-    const [whole, ...rest] = cleaned.split('.')
+    // #1432: split() on a string always returns at least one element, but
+    // noUncheckedIndexedAccess doesn't know that — the ?? '' is a no-op at
+    // runtime, just satisfying the type.
+    const [whole = '', ...rest] = cleaned.split('.')
     const next = rest.length > 0 ? `${whole}.${rest.join('').slice(0, 2)}` : whole
     setRejected(next !== raw)
     setAmount(next)

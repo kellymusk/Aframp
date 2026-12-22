@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { ErrorState } from '@/components/ui/error-state'
 import { EmptyStateIllustration } from '@/components/ui/empty-state-illustration'
 import { downloadCsv, toCsv } from '@/lib/csv'
+import { APP_LOCALE } from '@/lib/locale'
 
 interface Column<T> {
   header: string
@@ -110,8 +111,8 @@ export function AdminTable<T>({
           {searchText && (
             <p className="text-dim text-xs" aria-live="polite">
               {matches.length === rows.length
-                ? `${rows.length.toLocaleString('en-NG')} rows`
-                : `${matches.length.toLocaleString('en-NG')} of ${rows.length.toLocaleString('en-NG')} rows`}
+                ? `${rows.length.toLocaleString(APP_LOCALE)} rows`
+                : `${matches.length.toLocaleString(APP_LOCALE)} of ${rows.length.toLocaleString(APP_LOCALE)} rows`}
             </p>
           )}
           <Button
@@ -158,7 +159,7 @@ export function AdminTable<T>({
           className="w-full"
           onClick={() => setVisible((count) => count + PAGE_SIZE)}
         >
-          Show more ({(matches.length - shown.length).toLocaleString('en-NG')} left)
+          Show more ({(matches.length - shown.length).toLocaleString(APP_LOCALE)} left)
         </Button>
       )}
     </div>
