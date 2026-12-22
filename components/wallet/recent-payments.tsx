@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import type { Payment } from '@/lib/api'
 import { formatDateTime } from '@/lib/format-date'
 import { formatStroops } from '@/lib/money'
-import { PAYMENT_STATUS_LABEL, paymentStatusVariant } from '@/lib/payment-status'
+import { PAYMENT_STATUS } from '@/lib/status'
 
 export const RECENT_PAYMENTS_LIMIT = 5
 
@@ -46,7 +46,7 @@ function RecentPaymentsList({ payments }: { payments: Payment[] }) {
       ) : (
         <ul className="mt-3 divide-y">
           {latest.map((payment) => {
-            const label = PAYMENT_STATUS_LABEL[payment.status] ?? payment.status
+            const label = PAYMENT_STATUS.label[payment.status] ?? payment.status
             return (
               <li key={payment.id} className="flex items-center justify-between gap-4 py-3">
                 <div className="min-w-0">
@@ -57,7 +57,7 @@ function RecentPaymentsList({ payments }: { payments: Payment[] }) {
                   <p className="text-dim text-xs">{formatDateTime(payment.created_at)}</p>
                 </div>
                 <Badge
-                  variant={paymentStatusVariant(payment.status)}
+                  variant={PAYMENT_STATUS.variant[payment.status]}
                   className="shrink-0"
                   aria-label={`Payment status: ${label}`}
                 >

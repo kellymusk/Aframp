@@ -29,14 +29,14 @@ import {
 } from '@/lib/transaction-filters'
 import { useAuthenticatedSession } from '@/components/session-provider'
 import { formatDateTime } from '@/lib/format-date'
-import { PAYMENT_STATUS_LABEL, paymentStatusVariant } from '@/lib/payment-status'
+import { PAYMENT_STATUS } from '@/lib/status'
 import { downloadCsv, toCsv } from '@/lib/csv'
 
 const EXPLORER_BASE = `https://stellar.expert/explorer/${
   process.env.NEXT_PUBLIC_STELLAR_NETWORK === 'PUBLIC' ? 'public' : 'testnet'
 }/tx`
 
-const STATUS_LABEL = PAYMENT_STATUS_LABEL
+const STATUS_LABEL = PAYMENT_STATUS.label
 
 const FILTERABLE_STATUSES: PaymentStatus[] = ['detected', 'verified', 'confirmed', 'failed']
 
@@ -326,7 +326,7 @@ export default function TransactionsPage() {
                   </Button>
                 )}
                 <Badge
-                  variant={paymentStatusVariant(payment.status)}
+                  variant={PAYMENT_STATUS.variant[payment.status]}
                   role="status"
                   aria-live="polite"
                   aria-label={`Payment status: ${STATUS_LABEL[payment.status] ?? payment.status}`}
