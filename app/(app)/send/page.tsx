@@ -4,9 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { StatusBadge } from '@/components/ui/status-badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -20,11 +18,18 @@ import {
 } from '@/lib/api'
 import { formatStroops, isWholeKobo, parseAmountToStroops } from '@/lib/money'
 import { useAuthenticatedSession } from '@/components/session-provider'
-import { REMITTANCE_STATUS } from '@/lib/status'
+import { useContacts } from '@/lib/contacts'
 import { Plus } from 'lucide-react'
+import { AddressField } from '@/components/send/address-field'
+import { AmountField } from '@/components/send/amount-field'
+import { SendConfirmation } from '@/components/send/send-confirmation'
+import { RecentSends } from '@/components/send/recent-sends'
 
 const ASSETS = ['XLM', 'cNGN']
 const STELLAR_ADDRESS_LENGTH = 56
+
+// Note: the address field, amount entry, confirmation summary and recent sends
+// list live in components/send/ so this page stays a thin composition.
 
 interface SendState {
   address: string
@@ -238,121 +243,45 @@ export default function SendPage() {
             </NativeSelect>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="address">Recipient Stellar address</Label>
-            <div className="relative">
-              <Input
-                id="address"
-                placeholder="GXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-                value={state.address}
-                onChange={(event) =>
-                  setState((prev) => ({
-                    ...prev,
-                    address: event.target.value.toUpperCase(),
-                    showContacts: event.target.value.length > 0 ? false : contacts.length > 0,
-                  }))
-                }
-                onFocus={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    showContacts: prev.address.length === 0 && contacts.length > 0,
-                  }))
-                }
-              />
-              {state.showContacts && contacts.length > 0 && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-panel border border-hairline rounded-lg z-10 max-h-48 overflow-y-auto">
-                  {contacts.map((contact) => (
-                    <button
-                      key={contact.id}
-                      type="button"
-                      onClick={() =>
-                        setState((prev) => ({
-                          ...prev,
-                          address: contact.address,
-                          showContacts: false,
-                        }))
-                      }
-                      className="w-full text-left p-3 hover:bg-raised transition-colors border-b last:border-b-0"
-                    >
-                      <p className="font-medium text-sm">{contact.name}</p>
-                      <p className="text-dim text-xs font-mono truncate">{contact.address}</p>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            {state.address && !validateAddress() && (
-              <p className="text-xs text-red-500">Invalid Stellar address</p>
-            )}
-          </div>
+          <AddressField
+            value={state.address}
+            showContacts={state.showContacts}
+            contacts={contacts}
+            invalid={Boolean(state.address) && !validateAddress()}
+            onChange={(address) =>
+              setState((prev) => ({
+                ...prev,
+                address: address.toUpperCase(),
+                showContacts: address.length > 0 ? false : contacts.length > 0,
+              }))
+            }
+            onFocus={() =>
+              setState((prev) => ({
+                ...prev,
+                showContacts: prev.address.length === 0 && contacts.length > 0,
+              }))
+            }
+            onSelectContact={(address) =>
+              setState((prev) => ({ ...prev, address, showContacts: false }))
+            }
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="amount">Amount ({state.asset})</Label>
-            <Input
-              id="amount"
-              inputMode="decimal"
-              placeholder="0.00"
-              value={state.amount}
-              onChange={(event) => setState((prev) => ({ ...prev, amount: event.target.value }))}
-            />
-          </div>
+          <AmountField
+            asset={state.asset}
+            amount={state.amount}
+            memo={state.memo}
+            onAmountChange={(amount) => setState((prev) => ({ ...prev, amount }))}
+            onMemoChange={(memo) => setState((prev) => ({ ...prev, memo }))}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="memo">Memo (optional)</Label>
-            <Input
-              id="memo"
-              maxLength={28}
-              placeholder="Add a note"
-              value={state.memo}
-              onChange={(event) => setState((prev) => ({ ...prev, memo: event.target.value }))}
-            />
-            <p className="text-dim text-xs">{state.memo.length}/28</p>
-          </div>
-
-          {state.feeEstimate && (
-            <div className="bg-raised border-hairline rounded-lg border p-3 space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-dim">Amount</span>
-                <span>
-                  {formatStroops(stroops ?? 0n)} {state.asset}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-dim">Fee</span>
-                <span>
-                  {formatStroops(state.feeEstimate.fee_stroops)} {state.asset}
-                </span>
-              </div>
-              {state.feeEstimate.network_fee_stroops > 0n && (
-                <div className="flex justify-between">
-                  <span className="text-dim">Network fee</span>
-                  <span>
-                    {formatStroops(state.feeEstimate.network_fee_stroops)} {state.asset}
-                  </span>
-                </div>
-              )}
-              <div className="border-hairline border-t pt-2 flex justify-between font-bold">
-                <span>Total</span>
-                <span>
-                  {formatStroops(totalAmount ?? 0n)} {state.asset}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {state.loadingFee && stroops && stroops > 0n && (
-            <p className="text-dim text-xs flex items-center gap-2">
-              <LoadingSpinner className="size-3" />
-              Calculating fee estimate...
-            </p>
-          )}
-
-          {state.feeError && stroops && stroops > 0n && (
-            <p role="status" className="text-warning text-xs">
-              Fee estimate unavailable. You can still send; the exact fee is applied when the
-              payment is submitted.
-            </p>
-          )}
+          <SendConfirmation
+            asset={state.asset}
+            stroops={stroops}
+            feeEstimate={state.feeEstimate}
+            totalAmount={totalAmount}
+            loadingFee={state.loadingFee}
+            feeError={state.feeError}
+          />
 
           <Button
             type="submit"
@@ -363,49 +292,7 @@ export default function SendPage() {
           </Button>
         </form>
 
-        {state.remittances.length > 0 && (
-          <section className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-dim text-xs font-bold tracking-widest uppercase">Recent sends</h2>
-              <Link
-                href="/remittances"
-                className="text-brand text-xs font-semibold hover:underline"
-              >
-                View all
-              </Link>
-            </div>
-            <ul className="border-hairline divide-y">
-              {state.remittances.map((remittance) => (
-                <li key={remittance.id} className="space-y-1 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold tabular-nums text-white truncate">
-                        {formatStroops(remittance.amount_stroops)} {remittance.asset}
-                      </p>
-                      <p className="text-dim text-xs truncate font-mono">
-                        {remittance.destination_address}
-                      </p>
-                    </div>
-                    <StatusBadge status={remittance.status} config={REMITTANCE_STATUS} />
-                  </div>
-                  {remittance.tx_hash && (
-                    <a
-                      href={`https://stellar.expert/explorer/public/tx/${remittance.tx_hash}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-blue-400 hover:text-blue-300 break-all"
-                    >
-                      View on Stellar Explorer
-                    </a>
-                  )}
-                  {remittance.failure_reason && (
-                    <p className="text-dim text-xs">{remittance.failure_reason}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <RecentSends remittances={state.remittances} />
       </div>
     </div>
   )
