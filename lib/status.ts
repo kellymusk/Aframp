@@ -1,4 +1,4 @@
-import type { PaymentStatus, WithdrawalStatus } from '@/lib/api'
+import type { PaymentStatus } from '@/lib/api'
 import type { Remittance } from '@/lib/api'
 
 export type StatusVariant = 'default' | 'secondary' | 'destructive'
@@ -24,21 +24,6 @@ export const PAYMENT_STATUS: StatusConfig<PaymentStatus> = {
     detected: 'secondary',
     verified: 'secondary',
     confirmed: 'default',
-    failed: 'destructive',
-  },
-}
-
-export const WITHDRAWAL_STATUS: StatusConfig<WithdrawalStatus> = {
-  label: {
-    pending: 'Pending',
-    processing: 'Processing',
-    completed: 'Paid out',
-    failed: 'Failed',
-  },
-  variant: {
-    pending: 'secondary',
-    processing: 'secondary',
-    completed: 'default',
     failed: 'destructive',
   },
 }
