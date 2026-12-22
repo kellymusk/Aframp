@@ -4,6 +4,7 @@ import {
   isOffline,
   parseWithBigInts,
   request,
+  REQUEST_TIMEOUT_MS,
   setUnauthorizedHandler,
   stringifyWithBigInts,
 } from '@/lib/api'
@@ -203,6 +204,29 @@ describe('request', () => {
     await expect(request('/balance', { signal: new AbortController().signal })).rejects.toBe(
       abortError
     )
+  })
+
+  it('aborts stalled requests after the timeout and reports a friendly offline error', async () => {
+    jest.useFakeTimers()
+    fetchMock.mockImplementation((_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError'))
+        })
+      })
+    )
+
+    try {
+      const pending = request('/balance')
+      const rejection = expect(pending).rejects.toMatchObject({
+        message: 'The server took too long to respond. Please try again.',
+        status: 0,
+      })
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+      await rejection
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })
 
