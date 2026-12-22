@@ -18,6 +18,17 @@ jest.mock('next/headers', () => ({
 
 const sessionPayload = { token: 'jwt-token', userId: 'user-1', merchantId: 'merchant-1' }
 
+function makePostRequest(body: string, origin = 'http://localhost') {
+  return new NextRequest('http://localhost/api/session', {
+    method: 'POST',
+    body,
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: origin,
+    },
+  })
+}
+
 beforeEach(() => {
   mockCookieSet.mockReset()
   mockCookieDelete.mockReset()
@@ -26,13 +37,7 @@ beforeEach(() => {
 
 describe('POST /api/session', () => {
   it('sets an httpOnly, SameSite=Strict cookie with the session data', async () => {
-    const req = new NextRequest('http://localhost/api/session', {
-      method: 'POST',
-      body: JSON.stringify(sessionPayload),
-      headers: { 'Content-Type': 'application/json' },
-    })
-
-    const res = await POST(req)
+    const res = await POST(makePostRequest(JSON.stringify(sessionPayload)))
     expect(res.status).toBe(200)
     const body = (await res.json()) as { ok: boolean }
     expect(body.ok).toBe(true)
@@ -53,15 +58,47 @@ describe('POST /api/session', () => {
   it('does not write to localStorage — token is in the httpOnly cookie only', async () => {
     // The route only uses httpOnly cookies — localStorage must never be written
     const setItemSpy = jest.spyOn(Storage.prototype, 'setItem')
+    await POST(makePostRequest(JSON.stringify(sessionPayload)))
+    // The route handler must not touch localStorage at all
+    expect(setItemSpy).not.toHaveBeenCalled()
+    setItemSpy.mockRestore()
+  })
+
+  it('returns 400 for malformed JSON', async () => {
+    const res = await POST(makePostRequest('{'))
+
+    expect(res.status).toBe(400)
+    expect(mockCookieSet).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 when session fields have invalid types', async () => {
+    const res = await POST(
+      makePostRequest(JSON.stringify({ token: 123, userId: 'user-1', merchantId: 'merchant-1' }))
+    )
+
+    expect(res.status).toBe(400)
+    expect(mockCookieSet).not.toHaveBeenCalled()
+  })
+
+  it('returns 403 for a cross-origin POST', async () => {
+    const res = await POST(
+      makePostRequest(JSON.stringify(sessionPayload), 'https://attacker.example')
+    )
+
+    expect(res.status).toBe(403)
+    expect(mockCookieSet).not.toHaveBeenCalled()
+  })
+
+  it('returns 403 when Origin is missing', async () => {
     const req = new NextRequest('http://localhost/api/session', {
       method: 'POST',
       body: JSON.stringify(sessionPayload),
       headers: { 'Content-Type': 'application/json' },
     })
-    await POST(req)
-    // The route handler must not touch localStorage at all
-    expect(setItemSpy).not.toHaveBeenCalled()
-    setItemSpy.mockRestore()
+
+    const res = await POST(req)
+    expect(res.status).toBe(403)
+    expect(mockCookieSet).not.toHaveBeenCalled()
   })
 })
 
@@ -107,13 +144,7 @@ describe('__Host- cookie prefix (#1427)', () => {
 
   it('sets the cookie under the __Host- prefix in production', async () => {
     const { POST } = await loadRouteInProduction()
-    const req = new NextRequest('http://localhost/api/session', {
-      method: 'POST',
-      body: JSON.stringify(sessionPayload),
-      headers: { 'Content-Type': 'application/json' },
-    })
-
-    await POST(req)
+    await POST(makePostRequest(JSON.stringify(sessionPayload)))
 
     expect(mockCookieSet).toHaveBeenCalledWith(
       '__Host-aframp.session',
@@ -124,13 +155,7 @@ describe('__Host- cookie prefix (#1427)', () => {
 
   it('deletes the legacy cookie after writing the __Host- one in production', async () => {
     const { POST } = await loadRouteInProduction()
-    const req = new NextRequest('http://localhost/api/session', {
-      method: 'POST',
-      body: JSON.stringify(sessionPayload),
-      headers: { 'Content-Type': 'application/json' },
-    })
-
-    await POST(req)
+    await POST(makePostRequest(JSON.stringify(sessionPayload)))
 
     expect(mockCookieDelete).toHaveBeenCalledWith('aframp.session')
   })
