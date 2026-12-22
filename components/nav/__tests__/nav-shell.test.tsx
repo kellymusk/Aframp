@@ -1,11 +1,23 @@
+import type { ReactElement } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 import { Home, Settings } from 'lucide-react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import enMessages from '@/messages/en.json'
 import { NavShell, isActive, type NavLink } from '../nav-shell'
 
 jest.mock('next/navigation', () => ({
   usePathname: jest.fn(),
+  useRouter: jest.fn(),
 }))
+
+function withIntl(ui: ReactElement) {
+  return (
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      {ui}
+    </NextIntlClientProvider>
+  )
+}
 
 const links: NavLink[] = [
   { label: 'Overview', icon: Home, href: '/admin', exact: true },
@@ -13,11 +25,14 @@ const links: NavLink[] = [
 ]
 
 function renderShell() {
-  return render(<NavShell subtitle="Admin dashboard" links={links} footer={<p>footer</p>} />)
+  return render(
+    withIntl(<NavShell subtitle="Admin dashboard" links={links} footer={<p>footer</p>} />)
+  )
 }
 
 beforeEach(() => {
   ;(usePathname as jest.Mock).mockReturnValue('/admin/settings')
+  ;(useRouter as jest.Mock).mockReturnValue({ refresh: jest.fn() })
 })
 
 describe('isActive', () => {
@@ -64,7 +79,7 @@ describe('NavShell', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
 
     ;(usePathname as jest.Mock).mockReturnValue('/admin')
-    rerender(<NavShell subtitle="Admin dashboard" links={links} footer={<p>footer</p>} />)
+    rerender(withIntl(<NavShell subtitle="Admin dashboard" links={links} footer={<p>footer</p>} />))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

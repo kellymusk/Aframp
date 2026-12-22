@@ -3,9 +3,17 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import RootLayout, { metadata, viewport } from '../layout'
 
 const headerValues = new Map<string, string>()
+const cookieValues = new Map<string, string>()
 
 jest.mock('next/headers', () => ({
   headers: () => Promise.resolve({ get: (name: string) => headerValues.get(name) ?? null }),
+  cookies: () =>
+    Promise.resolve({
+      get: (name: string) => {
+        const value = cookieValues.get(name)
+        return value === undefined ? undefined : { name, value }
+      },
+    }),
 }))
 
 const themeProps: Record<string, unknown>[] = []
@@ -22,6 +30,7 @@ jest.mock('@/components/session-provider', () => ({
 
 beforeEach(() => {
   headerValues.clear()
+  cookieValues.clear()
   themeProps.length = 0
 })
 
@@ -56,5 +65,19 @@ describe('RootLayout', () => {
       })
     )
     expect(viewport.themeColor).toBe('#10b981')
+  })
+
+  it('uses the locale from the NEXT_LOCALE cookie', async () => {
+    cookieValues.set('NEXT_LOCALE', 'fr')
+    const html = await renderLayout()
+
+    expect(html).toContain('<html lang="fr"')
+  })
+
+  it('falls back to English for an unsupported locale cookie', async () => {
+    cookieValues.set('NEXT_LOCALE', 'de')
+    const html = await renderLayout()
+
+    expect(html).toContain('<html lang="en"')
   })
 })

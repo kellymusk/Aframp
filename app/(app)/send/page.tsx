@@ -8,7 +8,14 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { NativeSelect } from '@/components/ui/native-select'
-import { api, ApiError, type Balance, type FeeEstimate, type Remittance } from '@/lib/api'
+import {
+  api,
+  ApiError,
+  type Balance,
+  type FeeEstimate,
+  type Remittance,
+  type SavedContact,
+} from '@/lib/api'
 import { formatStroops, isWholeKobo, parseAmountToStroops } from '@/lib/money'
 import { useAuthenticatedSession } from '@/components/session-provider'
 import { useContacts } from '@/lib/contacts'
@@ -55,7 +62,25 @@ export default function SendPage() {
     remittances: [],
     showContacts: false,
   })
-  const { contacts } = useContacts()
+  const [contacts, setContacts] = useState<SavedContact[]>([])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api
+      .listSavedContacts(token, controller.signal)
+      .then((nextContacts) => {
+        if (controller.signal.aborted) return
+        setContacts(nextContacts)
+      })
+      .catch((cause) => {
+        if (cause instanceof DOMException && cause.name === 'AbortError') return
+        if (controller.signal.aborted) return
+        // A failed contact lookup must never block sending: fall back to an
+        // empty picker and let the user type the address manually.
+        setContacts([])
+      })
+    return () => controller.abort()
+  }, [token])
 
   const load = useCallback(
     async (signal?: AbortSignal) => {

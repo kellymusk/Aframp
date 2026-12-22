@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, QrCode } from 'lucide-react'
-import QRCode from 'react-qr-code'
+import { Check, Copy } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -24,6 +24,7 @@ import { useAuthenticatedSession, useSession } from '@/components/session-provid
 const ZAR_ONRAMP_ENABLED = process.env.NEXT_PUBLIC_ZAR_ONRAMP_ENABLED === 'true'
 
 export default function WalletPage() {
+  const t = useTranslations('wallet')
   const { token } = useAuthenticatedSession()
   const { me } = useSession()
   const [wallet, setWallet] = useState<Wallet | null>(null)
@@ -45,7 +46,7 @@ export default function WalletPage() {
         // 400 "no wallet created yet" is the expected state for a new merchant.
         if (cause instanceof ApiError && cause.status === 400) setWallet(null)
         else if (cause instanceof ApiError && cause.status === 0) setError('backend-down')
-        else setError(cause instanceof Error ? cause.message : 'Could not load your account')
+        else setError(cause instanceof Error ? cause.message : 'load-error')
       } finally {
         setLoading(false)
       }
@@ -73,7 +74,7 @@ export default function WalletPage() {
       setWallet(await api.createWallet(token, controller.signal))
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') return
-      setError(cause instanceof Error ? cause.message : 'Could not set up your address')
+      setError(cause instanceof Error ? cause.message : 'create-error')
     } finally {
       setCreating(false)
     }
@@ -88,8 +89,8 @@ export default function WalletPage() {
       setTimeout(() => setCopied(false), 2000)
     } catch (clipboardError) {
       // Clipboard API can fail in non-secure contexts or when permissions are denied
-      setError('Could not copy — please select and copy the address manually using your browser.')
-      captureError(clipboardError, { context: 'wallet:clipboard-copy-failed' })
+      setError('copy-error')
+      console.error('Clipboard copy failed:', clipboardError)
     }
   }
 
@@ -104,10 +105,7 @@ export default function WalletPage() {
   return (
     <div>
       <header>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl font-bold tracking-tight">Wallet</h1>
-          {wallet && <NetworkBadge network={wallet.network} />}
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
         {(me?.merchant_name ?? me?.name) && (
           <p className="text-dim mt-1 truncate text-sm">
             {me?.merchant_name ?? me?.name}
@@ -121,8 +119,14 @@ export default function WalletPage() {
           <Alert variant="destructive" role="alert">
             <AlertDescription>
               {error === 'backend-down'
-                ? "We can't connect to the payment server right now. Please try again in a moment."
-                : error}
+                ? t('errors.backendDown')
+                : error === 'load-error'
+                  ? t('errors.load')
+                  : error === 'create-error'
+                    ? t('errors.create')
+                    : error === 'copy-error'
+                      ? t('errors.copy')
+                      : error}
             </AlertDescription>
           </Alert>
         )}
@@ -131,10 +135,12 @@ export default function WalletPage() {
           <section
             aria-live="polite"
             aria-atomic="true"
-            aria-label="Balances"
+            aria-label={t('balances')}
             className="bg-panel border-hairline space-y-4 rounded-2xl border p-5"
           >
-            <h2 className="text-dim text-xs font-bold tracking-widest uppercase">Balances</h2>
+            <h2 className="text-dim text-xs font-bold tracking-widest uppercase">
+              {t('balances')}
+            </h2>
             <ul className="space-y-4">
               {balances.map((balance) => (
                 <li key={balance.asset}>
@@ -153,71 +159,39 @@ export default function WalletPage() {
         {wallet ? (
           <section className="bg-panel border-hairline space-y-3 rounded-2xl border p-5">
             <h2 className="text-dim text-xs font-bold tracking-widest uppercase">
-              Your payment address
+              {t('paymentAddress')}
             </h2>
-            <div className="bg-raised flex flex-wrap items-center gap-2 rounded-xl p-4">
-              <p className="min-w-0 flex-1 text-xs break-all text-white">{wallet.address}</p>
-              <NetworkBadge network={wallet.network} />
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button variant="outline" onClick={copyAddress} className="w-full">
-                {copied ? (
-                  <>
-                    <Check className="size-4" aria-hidden /> Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="size-4" aria-hidden /> Copy address
-                  </>
-                )}
-              </Button>
-              <Button variant="outline" onClick={() => setQrOpen(true)} className="w-full">
-                <QrCode className="size-4" aria-hidden /> Show QR code
-              </Button>
-            </div>
-            <Dialog open={qrOpen} onOpenChange={setQrOpen}>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle className="flex flex-wrap items-center gap-2">
-                    Wallet QR code
-                    <NetworkBadge network={wallet.network} />
-                  </DialogTitle>
-                  <DialogDescription>
-                    Scan this code to send funds to your Aframp payment address.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="flex flex-col items-center gap-3">
-                  <div className="rounded-xl bg-white p-4">
-                    <QRCode
-                      value={wallet.address}
-                      size={200}
-                      aria-label={`QR code for wallet address ${wallet.address}`}
-                    />
-                  </div>
-                  <p className="text-dim text-center text-xs break-all">{wallet.address}</p>
-                </div>
-              </DialogContent>
-            </Dialog>
-            <p className="text-dim text-xs">
-              Aframp keeps this address secure for you. Customers pay into it when they scan a
-              charge — you never need to share it directly.
+            <p className="bg-raised rounded-xl p-4 text-xs break-all text-white">
+              {wallet.address}
             </p>
+            <Button variant="outline" onClick={copyAddress} className="w-full">
+              {copied ? (
+                <>
+                  <Check className="size-4" aria-hidden /> {t('copied')}
+                </>
+              ) : (
+                <>
+                  <Copy className="size-4" aria-hidden /> {t('copyAddress')}
+                </>
+              )}
+            </Button>
+            <p className="text-dim text-xs">{t('addressNote')}</p>
           </section>
         ) : !error ? (
           <section className="bg-panel border-hairline space-y-3 rounded-2xl border p-5">
-            <h2 className="text-lg font-bold">Set up your payment address</h2>
-            <p className="text-dim text-sm">
-              You need one before you can take your first payment. It only takes a moment.
-            </p>
+            <h2 className="text-lg font-bold">{t('setupTitle')}</h2>
+            <p className="text-dim text-sm">{t('setupDescription')}</p>
             <Button size="lg" className="w-full" disabled={creating} onClick={createWallet}>
-              {creating ? 'Setting up…' : 'Create payment address'}
+              {creating ? t('creating') : t('createAddress')}
             </Button>
           </section>
         ) : null}
 
         {wallet && ZAR_ONRAMP_ENABLED && (
-          <section aria-label="Add funds" className="space-y-3">
-            <h2 className="text-dim text-xs font-bold tracking-widest uppercase">Add funds</h2>
+          <section aria-label={t('addFunds')} className="space-y-3">
+            <h2 className="text-dim text-xs font-bold tracking-widest uppercase">
+              {t('addFunds')}
+            </h2>
             <ZarOnramp token={token} />
           </section>
         )}

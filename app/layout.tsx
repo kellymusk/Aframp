@@ -1,11 +1,14 @@
 import type React from 'react'
 import type { Metadata, Viewport } from 'next'
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
+import { NextIntlClientProvider } from 'next-intl'
 import { Atkinson_Hyperlegible } from 'next/font/google'
 import { ThemeProvider } from '@/components/theme-provider'
 import { SessionProvider } from '@/components/session-provider'
 import { InstallPromptBanner } from '@/components/pwa/install-prompt-banner'
-import { ServiceWorkerRegistrar } from '@/components/pwa/service-worker-registrar'
+import { defaultLocale, isLocale, LOCALE_COOKIE } from '@/i18n/config'
+import enMessages from '@/messages/en.json'
+import frMessages from '@/messages/fr.json'
 import './globals.css'
 
 // The Aframp brand typeface — picked for legibility at small sizes,
@@ -41,9 +44,13 @@ export default async function RootLayout({
   // service-worker registration script, satisfying the nonce-based CSP (#632).
   const headersList = await headers()
   const nonce = headersList.get('x-nonce') ?? undefined
+  const cookieStore = await cookies()
+  const cookieLocale = cookieStore.get(LOCALE_COOKIE)?.value
+  const locale = isLocale(cookieLocale) ? cookieLocale : defaultLocale
+  const messages = locale === 'fr' ? frMessages : enMessages
 
   return (
-    <html lang="en" className={atkinson.variable} suppressHydrationWarning>
+    <html lang={locale} className={atkinson.variable} suppressHydrationWarning>
       <body className="font-sans antialiased" suppressHydrationWarning>
         <ThemeProvider
           attribute="class"
@@ -52,8 +59,10 @@ export default async function RootLayout({
           disableTransitionOnChange
           nonce={nonce}
         >
-          <SessionProvider>{children}</SessionProvider>
-          <InstallPromptBanner />
+          <NextIntlClientProvider locale={locale} messages={messages}>
+            <SessionProvider>{children}</SessionProvider>
+            <InstallPromptBanner />
+          </NextIntlClientProvider>
         </ThemeProvider>
         <ServiceWorkerRegistrar nonce={nonce} />
       </body>
