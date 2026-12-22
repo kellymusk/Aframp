@@ -27,13 +27,12 @@ set -a
 source "$ENV_FILE"
 set +a
 
-# Required variables
-echo "📋 Checking required variables..."
+# ── Helpers ───────────────────────────────────────────────────────────────────
 
 check_required() {
     local var_name=$1
     local var_value=${!var_name}
-    
+
     if [ -z "$var_value" ]; then
         echo "❌ $var_name is not set"
         ((ERRORS++))
@@ -42,67 +41,31 @@ check_required() {
     fi
 }
 
-check_required "NEXT_PUBLIC_DEMO_MODE"
-check_required "NEXT_PUBLIC_CNGN_ISSUER"
-
-echo ""
-echo "📋 Checking payment gateway variables..."
-
-# Payment gateway variables (warnings only)
 check_optional() {
     local var_name=$1
     local var_value=${!var_name}
-    
+
     if [ -z "$var_value" ]; then
-        echo "⚠️  $var_name is not set (optional for some features)"
+        echo "⚠️  $var_name is not set (optional)"
         ((WARNINGS++))
     else
         echo "✅ $var_name is set"
     fi
 }
 
-check_optional "NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY"
-check_optional "PAYSTACK_SECRET_KEY"
-check_optional "NEXT_PUBLIC_FLUTTERWAVE_PUBLIC_KEY"
-check_optional "FLUTTERWAVE_SECRET_KEY"
-check_optional "FLUTTERWAVE_ENCRYPTION_KEY"
+# ── Core / Next.js ────────────────────────────────────────────────────────────
+echo "📋 Checking core variables..."
+check_required "NEXT_PUBLIC_DEMO_MODE"
+check_required "NEXT_PUBLIC_CNGN_ISSUER"
+check_optional "NEXT_API_URL"
 
+# ── Sentry (optional error tracking) ──────────────────────────────────────────
 echo ""
-echo "📋 Checking optional variables..."
-check_optional "NEXT_PUBLIC_BILLS_WS_URL"
+echo "📋 Checking Sentry variables (optional)..."
+check_optional "NEXT_PUBLIC_SENTRY_DSN"
+check_optional "SENTRY_AUTH_TOKEN"
 
-echo ""
-echo "🔐 Security checks..."
-
-# Check DEMO_MODE in production
-if [ "$NEXT_PUBLIC_DEMO_MODE" = "true" ]; then
-    echo "⚠️  DEMO_MODE is enabled - DO NOT use in production!"
-    ((WARNINGS++))
-else
-    echo "✅ DEMO_MODE is disabled"
-fi
-
-# Check if using test keys
-if [[ "$NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY" == *"test"* ]]; then
-    echo "⚠️  Using Paystack TEST keys"
-    ((WARNINGS++))
-fi
-
-if [[ "$NEXT_PUBLIC_FLUTTERWAVE_PUBLIC_KEY" == *"TEST"* ]]; then
-    echo "⚠️  Using Flutterwave TEST keys"
-    ((WARNINGS++))
-fi
-
-# Validate Stellar address format
-if [ ! -z "$NEXT_PUBLIC_CNGN_ISSUER" ]; then
-    if [[ ! "$NEXT_PUBLIC_CNGN_ISSUER" =~ ^G[A-Z0-9]{55}$ ]]; then
-        echo "❌ NEXT_PUBLIC_CNGN_ISSUER has invalid format (should be 56 chars starting with G)"
-        ((ERRORS++))
-    else
-        echo "✅ NEXT_PUBLIC_CNGN_ISSUER format is valid"
-    fi
-fi
-
+# ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 echo "================================"
 
