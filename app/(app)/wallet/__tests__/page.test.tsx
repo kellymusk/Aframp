@@ -1,9 +1,20 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 import userEvent from '@testing-library/user-event'
 import WalletPage from '../page'
 import { api, ApiError } from '@/lib/api'
+import enMessages from '@/messages/en.json'
 
 // Mock dependencies
+
+function renderPage() {
+  return render(
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      <WalletPage />
+    </NextIntlClientProvider>
+  )
+}
+
 jest.mock('@/components/session-provider', () => ({
   useAuthenticatedSession: () => ({
     token: 'test-token',
@@ -91,7 +102,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockImplementation(() => new Promise(() => {}))
       ;(api.getBalances as jest.Mock).mockImplementation(() => new Promise(() => {}))
 
-      render(<WalletPage />)
+      renderPage()
 
       expect(screen.getByRole('status')).toBeInTheDocument()
     })
@@ -102,7 +113,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockResolvedValue(mockWallet)
       ;(api.getBalances as jest.Mock).mockResolvedValue(mockBalances)
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByRole('heading', { name: 'Wallet' })).toBeInTheDocument()
@@ -118,7 +129,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockResolvedValue(mockWallet)
       ;(api.getBalances as jest.Mock).mockResolvedValue(mockBalances)
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(mockWallet.address)).toBeInTheDocument()
@@ -140,7 +151,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockResolvedValue(mockWallet)
       ;(api.getBalances as jest.Mock).mockResolvedValue(mockBalances)
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(mockWallet.address)).toBeInTheDocument()
@@ -162,7 +173,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockResolvedValue(mockWallet)
       ;(api.getBalances as jest.Mock).mockResolvedValue(mockBalances)
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(mockWallet.address)).toBeInTheDocument()
@@ -191,7 +202,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockRejectedValue(new ApiError('No wallet found', 400))
       ;(api.getBalances as jest.Mock).mockResolvedValue([])
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(/set up your payment address/i)).toBeInTheDocument()
@@ -206,7 +217,7 @@ describe('WalletPage', () => {
       ;(api.createWallet as jest.Mock).mockResolvedValue(mockWallet)
       ;(api.getBalances as jest.Mock).mockResolvedValue([])
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(/set up your payment address/i)).toBeInTheDocument()
@@ -228,7 +239,7 @@ describe('WalletPage', () => {
       ;(api.createWallet as jest.Mock).mockRejectedValue(new Error('Creation failed'))
       ;(api.getBalances as jest.Mock).mockResolvedValue([])
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(/set up your payment address/i)).toBeInTheDocument()
@@ -248,7 +259,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockRejectedValue(new ApiError('Connection failed', 0))
       ;(api.getBalances as jest.Mock).mockResolvedValue([])
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(/can't connect to the payment server/i)).toBeInTheDocument()
@@ -259,7 +270,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockRejectedValue(new Error('Unexpected error'))
       ;(api.getBalances as jest.Mock).mockResolvedValue([])
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(/unexpected error/i)).toBeInTheDocument()
@@ -270,7 +281,7 @@ describe('WalletPage', () => {
       ;(api.getWallet as jest.Mock).mockResolvedValue(mockWallet)
       ;(api.getBalances as jest.Mock).mockRejectedValue(new Error('Balance fetch failed'))
 
-      render(<WalletPage />)
+      renderPage()
 
       await waitFor(() => {
         expect(screen.getByText(mockWallet.address)).toBeInTheDocument()

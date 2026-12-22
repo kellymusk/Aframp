@@ -1,8 +1,18 @@
 import { render, act } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
+import enMessages from '@/messages/en.json'
 
 // Mock the entire api module
 const mockGetWallet = jest.fn()
 const mockGetBalances = jest.fn()
+
+function renderPage() {
+  return render(
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      <WalletPage />
+    </NextIntlClientProvider>
+  )
+}
 
 jest.mock('@/lib/api', () => ({
   api: {
@@ -49,7 +59,7 @@ describe('WalletPage abort on unmount', () => {
     })
     mockGetBalances.mockResolvedValue([])
 
-    const { unmount } = render(<WalletPage />)
+    const { unmount } = renderPage()
     // Unmount immediately — triggers AbortController.abort()
     unmount()
 
@@ -80,7 +90,7 @@ describe('WalletPage abort on unmount', () => {
     mockGetWallet.mockResolvedValue(null)
     mockGetBalances.mockResolvedValue([])
 
-    const { unmount } = render(<WalletPage />)
+    const { unmount } = renderPage()
     unmount()
 
     expect(abortSpy).toHaveBeenCalledTimes(1)

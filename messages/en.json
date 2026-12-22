@@ -1,0 +1,63 @@
+{
+  "common": {
+    "appName": "Aframp",
+    "signOut": "Sign out",
+    "secureTagline": "Secure. Non-custodial. Always on.",
+    "close": "Close"
+  },
+  "nav": {
+    "merchantSubtitle": "Merchant dashboard",
+    "adminSubtitle": "Admin dashboard",
+    "home": "Home",
+    "charge": "Charge",
+    "sendMoney": "Send money",
+    "contacts": "Contacts",
+    "payments": "Payments",
+    "cashOut": "Cash out",
+    "wallet": "Wallet",
+    "settings": "Settings",
+    "admin": "Admin",
+    "overview": "Overview",
+    "merchants": "Merchants",
+    "users": "Users",
+    "wallets": "Wallets",
+    "transactions": "Transactions",
+    "withdrawals": "Withdrawals",
+    "paymentRequests": "Payment requests",
+    "backToMerchant": "Back to merchant app",
+    "main": "Main",
+    "menu": "Menu",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "language": "Language",
+    "english": "English",
+    "french": "Français"
+  },
+  "wallet": {
+    "title": "Wallet",
+    "balances": "Balances",
+    "paymentAddress": "Your payment address",
+    "copyAddress": "Copy address",
+    "copied": "Copied",
+    "showQrCode": "Show QR code",
+    "qrTitle": "Wallet QR code",
+    "qrDescription": "Scan this code to send funds to your Aframp payment address.",
+    "addressNote": "Aframp keeps this address secure for you. Customers pay into it when they scan a charge — you never need to share it directly.",
+    "setupTitle": "Set up your payment address",
+    "setupDescription": "You need one before you can take your first payment. It only takes a moment.",
+    "createAddress": "Create payment address",
+    "creating": "Setting up…",
+    "addFunds": "Add funds",
+    "loading": "Loading wallet",
+    "errors": {
+      "load": "Could not load your account",
+      "create": "Could not set up your address",
+      "backendDown": "We can't connect to the payment server right now. Please try again in a moment.",
+      "copy": "Could not copy — please select and copy the address manually using your browser."
+    }
+  },
+  "appShell": {
+    "skipToContent": "Skip to main content",
+    "offline": "You're offline. Some features may be unavailable until your connection returns."
+  }
+}
