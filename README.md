@@ -45,21 +45,32 @@ Aframp/
 
 ---
 
-## � API Reference
+## Architecture
 
-The client-side contract is documented in the repository root OpenAPI file:
+The Next.js App Router serves pages from `app/`. Client components and hooks call same-origin
+`/api/*` route handlers; those handlers use `lib/` services or external providers. API requests pass
+through middleware for rate limiting.
 
-- [openapi.yaml](openapi.yaml)
+```mermaid
+flowchart TD
+  Browser[Browser] --> Pages["app/* page routes"]
+  Pages --> UI["components/* and hooks/*"]
+  UI -->|fetch /api/*| Middleware["middleware.ts (API rate limit)"]
+  Middleware --> Handlers["app/api/* route handlers"]
+  Handlers --> Services["lib/* services"]
+  Services --> Providers["Payment gateways, CoinGecko, Stellar"]
+  Handlers -->|JSON response| UI
+  UI --> Wallet["Wallet provider and sessionStorage"]
+```
 
-This spec covers the backend endpoints used by the frontend in [lib/api.ts](lib/api.ts).
+Wallet connection details are stored in tab-scoped `sessionStorage`; this app does not use a
+session cookie for wallet state. Client data loading uses `fetch` and React hooks rather than SWR.
+The app currently has no `/backend/*` proxy. For route families and implementation details, see the
+[Architecture guide](docs/ARCHITECTURE.md).
 
-### PWA Status
+---
 
-Offline caching and installable PWA support are currently disabled. Web Push payment alerts
-remain available through a push-only service worker; the app does not cache pages or API data
-for offline use.
-
-## �🚀 Quick Start (5 Minutes)
+## 🚀 Quick Start (5 Minutes)
 
 Get AFRAMP running locally in under 5 minutes with our automated setup script or manual installation.
 
