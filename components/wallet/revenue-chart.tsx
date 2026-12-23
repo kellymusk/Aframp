@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Payment } from '@/lib/api'
 import { APP_LOCALE } from '@/lib/locale'
 import { assetsInSeries, buildDailyRevenue } from '@/lib/revenue'
@@ -10,10 +9,6 @@ import { assetsInSeries, buildDailyRevenue } from '@/lib/revenue'
 export function RevenueChart({ payments }: { payments: Payment[] }) {
   const entries = useMemo(() => buildDailyRevenue(payments), [payments])
   const assets = useMemo(() => assetsInSeries(entries), [entries])
-  const chartData = useMemo(
-    () => entries.map((entry) => ({ label: entry.label, ...entry.totals })),
-    [entries]
-  )
   // Different currencies can't share one axis (25,000 cNGN would dwarf 15
   // USDC of similar value), so the chart shows one asset at a time.
   const weeklyTotals = useMemo(() => {
@@ -30,6 +25,9 @@ export function RevenueChart({ payments }: { payments: Payment[] }) {
     chosenAsset && assets.includes(chosenAsset)
       ? chosenAsset
       : [...assets].sort((a, b) => (weeklyTotals[b] ?? 0) - (weeklyTotals[a] ?? 0))[0]
+  const selectedMax = selected
+    ? Math.max(...entries.map((entry) => entry.totals[selected] ?? 0), 1)
+    : 1
 
   return (
     <section className="bg-panel border-hairline relative overflow-hidden rounded-2xl border p-5">
@@ -70,52 +68,52 @@ export function RevenueChart({ payments }: { payments: Payment[] }) {
       {assets.length === 0 ? (
         <p className="text-dim mt-4 text-sm">No confirmed payments in the last 7 days.</p>
       ) : (
-        // The chart duplicates the accessible table below and adds nothing a
-        // screen reader can use (bare SVG shapes) — hide it from assistive
-        // tech and remove it from the tab order so keyboard users don't land
-        // on Recharts' internal focusable SVG elements (axe aria-hidden-focus).
         <div className="mt-4 h-56" aria-hidden="true" inert tabIndex={-1}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData}>
-              <CartesianGrid
-                strokeDasharray="3 3"
+          <svg
+            className="h-full w-full"
+            viewBox="0 0 320 224"
+            role="presentation"
+            preserveAspectRatio="none"
+          >
+            {[24, 64, 104, 144, 184].map((y) => (
+              <line
+                key={y}
+                x1="28"
+                x2="312"
+                y1={y}
+                y2={y}
                 stroke="var(--color-hairline)"
-                vertical={false}
+                strokeDasharray="3 3"
               />
-              <XAxis
-                dataKey="label"
-                tick={{ fill: 'var(--color-dim)', fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: 'var(--color-dim)', fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-                width={56}
-                tickFormatter={(value: number) =>
-                  value.toLocaleString(APP_LOCALE, { notation: 'compact' })
-                }
-              />
-              <Tooltip
-                contentStyle={{
-                  background: 'var(--color-raised)',
-                  border: '1px solid var(--color-hairline)',
-                  borderRadius: 8,
-                }}
-                labelStyle={{ color: 'var(--color-bright)' }}
-                cursor={{ fill: 'var(--color-raised)' }}
-              />
-              {selected && (
-                <Bar
-                  dataKey={selected}
-                  name={selected}
-                  fill="var(--color-pos)"
-                  radius={[4, 4, 0, 0]}
-                />
-              )}
-            </BarChart>
-          </ResponsiveContainer>
+            ))}
+            {entries.map((entry, index) => {
+              const value = selected ? (entry.totals[selected] ?? 0) : 0
+              const height = value === 0 ? 0 : Math.max(4, (value / selectedMax) * 160)
+              const x = 40 + index * 40
+              const y = 184 - height
+              return (
+                <g key={entry.label}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width="24"
+                    height={height}
+                    rx="4"
+                    fill="var(--color-pos)"
+                  />
+                  <text
+                    x={x + 12}
+                    y="208"
+                    textAnchor="middle"
+                    fill="var(--color-dim)"
+                    fontSize="10"
+                  >
+                    {entry.label}
+                  </text>
+                </g>
+              )
+            })}
+          </svg>
         </div>
       )}
 
