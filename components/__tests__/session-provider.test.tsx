@@ -1,10 +1,15 @@
 import { renderHook, act, render, screen, waitFor } from '@testing-library/react'
 import { redirect } from 'next/navigation'
 import { api, type LoginResult, type Me, type OtpChallengeResponse } from '@/lib/api'
-import { SessionProvider, useSession, useAuthenticatedSession } from '../session-provider'
+import { SessionProvider, useSession, useAuthenticatedSession, withTimeout } from '../session-provider'
 
 jest.mock('next/navigation', () => ({
   redirect: jest.fn(),
+}))
+
+const mockMutate = jest.fn()
+jest.mock('swr', () => ({
+  mutate: (...args: unknown[]) => mockMutate(...args),
 }))
 
 let unauthorizedCallback: (() => void) | null = null
@@ -267,6 +272,21 @@ describe('SessionProvider', () => {
       expect(mockApi.logout).not.toHaveBeenCalled()
     })
 
+    it('clears the SWR cache without revalidating', async () => {
+      mockApi.logout.mockResolvedValue(undefined as never)
+      const { result } = await renderSession(storedSession)
+
+      await act(async () => {
+        await result.current.signOut()
+      })
+
+      expect(mockMutate).toHaveBeenCalledTimes(1)
+      const [matcher, data, opts] = mockMutate.mock.calls[0]
+      expect(matcher()).toBe(true)
+      expect(data).toBeUndefined()
+      expect(opts).toEqual({ revalidate: false })
+    })
+
     it('runs when the 401 handler fires', async () => {
       mockApi.logout.mockResolvedValue(undefined as never)
       const { result } = await renderSession(storedSession)
@@ -435,5 +455,38 @@ describe('SessionProvider', () => {
       )
       expect(await screen.findByTestId('token')).toHaveTextContent('tok-1')
     })
+  })
+})
+
+describe('withTimeout', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('resolves once the promise fulfills, before the timeout', async () => {
+    const promise = withTimeout(Promise.resolve('value'), 5000)
+    await expect(promise).resolves.toBeUndefined()
+  })
+
+  it('resolves once the promise rejects, before the timeout', async () => {
+    const promise = withTimeout(Promise.reject(new Error('boom')), 5000)
+    await expect(promise).resolves.toBeUndefined()
+  })
+
+  it('resolves on the timeout if the promise never settles', async () => {
+    let settled = false
+    const result = withTimeout(new Promise(() => {}), 5000).then(() => {
+      settled = true
+    })
+
+    expect(settled).toBe(false)
+    jest.advanceTimersByTime(5000)
+    await result
+
+    expect(settled).toBe(true)
   })
 })
