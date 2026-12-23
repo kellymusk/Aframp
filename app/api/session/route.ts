@@ -1,12 +1,8 @@
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 
-// #1427: __Host- makes the browser enforce Secure, Path=/ and no Domain on
-// this cookie, so a sibling subdomain can't set or shadow it. __Host-
-// cookies are rejected outright unless Secure is actually set, which dev
-// (plain http) never has — so dev keeps the unprefixed name.
-const LEGACY_COOKIE_NAME = 'aframp.session'
-const COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-aframp.session' : LEGACY_COOKIE_NAME
+import { LEGACY_SESSION_COOKIE_NAME as LEGACY_COOKIE_NAME, SESSION_COOKIE_NAME as COOKIE_NAME } from '@/lib/session-cookie'
+
 const COOKIE_MAX_AGE = 60 * 60 * 24 // 24 hours, matching JWT expiry
 
 export async function GET() {
