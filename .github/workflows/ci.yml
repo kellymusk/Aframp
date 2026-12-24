@@ -48,6 +48,9 @@ jobs:
       - name: Check env docs are in sync
         run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run check:env-docs
 
+      - name: Run dead code check
+        run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run lint:deadcode
+
   security:
     name: Security Audit
     runs-on: ubuntu-latest
