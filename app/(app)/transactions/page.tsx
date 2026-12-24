@@ -18,13 +18,13 @@ import {
   searchRefunds,
 } from '@/lib/transaction-filters'
 import { useAuthenticatedSession } from '@/components/session-provider'
-import { PAYMENT_STATUS_LABEL } from '@/lib/payment-status'
+import { PAYMENT_STATUS } from '@/lib/status'
 import { DebouncedSearchInput } from '@/components/transactions/debounced-search-input'
 import { TransactionList } from '@/components/transactions/transaction-list'
 import { RefundDialog } from '@/components/transactions/refund-dialog'
 import { ExportCsvButton } from '@/components/transactions/export-csv-button'
 
-const STATUS_LABEL = PAYMENT_STATUS_LABEL
+const STATUS_LABEL = PAYMENT_STATUS.label
 
 const FILTERABLE_STATUSES: PaymentStatus[] = ['detected', 'verified', 'confirmed', 'failed']
 
