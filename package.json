@@ -84,6 +84,7 @@
     "jest-axe": "^11.0.0",
     "jest-environment-jsdom": "^30.4.1",
     "knip": "^6.42.1",
+    "lint-staged": "^16.4.0",
     "postcss": "^8.5",
     "prettier": "^3.9.4",
     "tailwindcss": "^4.1.9",
@@ -92,6 +93,13 @@
     "typescript-7": "npm:typescript@^7.0",
     "typescript-eslint": "^8.76.0",
     "undici": "^8.13.1"
+  },
+  "lint-staged": {
+    "*.{js,jsx,mjs,cjs,ts,tsx}": [
+      "eslint --fix --max-warnings 0",
+      "prettier --write"
+    ],
+    "*.{json,md,css,yml,yaml}": "prettier --write"
   },
   "overrides": {
     "next": {
