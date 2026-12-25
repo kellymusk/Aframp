@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { History, ShieldAlert } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { ErrorState } from '@/components/ui/error-state'
@@ -100,7 +100,9 @@ export default function AuditLogPage() {
       {unavailable && (
         <Alert className="border-amber-500/30 bg-amber-500/10">
           <ShieldAlert className="size-4 text-amber-400" aria-hidden />
-          <AlertTitle className="text-amber-200">Audit log coming soon</AlertTitle>
+          <h3 className="mb-1 leading-none font-medium tracking-tight text-amber-200">
+            Audit log coming soon
+          </h3>
           <AlertDescription className="text-amber-100/80">
             The backend audit log endpoint isn&apos;t available in this environment yet. Once the
             backend contract ships (see kellymusk/aframp-backend#1341), this page will display your
