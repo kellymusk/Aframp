@@ -4,6 +4,7 @@ import {
   isOffline,
   parseWithBigInts,
   request,
+  REQUEST_TIMEOUT_MS,
   setUnauthorizedHandler,
   stringifyWithBigInts,
 } from '@/lib/api'
@@ -204,6 +205,30 @@ describe('request', () => {
       abortError
     )
   })
+
+  it('aborts stalled requests after the timeout and reports a friendly offline error', async () => {
+    jest.useFakeTimers()
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError'))
+          })
+        })
+    )
+
+    try {
+      const pending = request('/balance')
+      const rejection = expect(pending).rejects.toMatchObject({
+        message: 'The server took too long to respond. Please try again.',
+        status: 0,
+      })
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+      await rejection
+    } finally {
+      jest.useRealTimers()
+    }
+  })
 })
 
 describe('api', () => {
@@ -315,9 +340,15 @@ describe('api', () => {
   it('getWallet forwards AbortSignal so in-flight requests can be cancelled', async () => {
     const controller = new AbortController()
     const abortError = new DOMException('The operation was aborted', 'AbortError')
-    fetchMock.mockRejectedValue(abortError)
-    await expect(api.getWallet('tok', controller.signal)).rejects.toBe(abortError)
-    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal)
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+        })
+    )
+    const pending = api.getWallet('tok', controller.signal)
+    controller.abort(abortError)
+    await expect(pending).rejects.toBe(abortError)
   })
 
   it('createWallet posts an empty body', async () => {
@@ -331,9 +362,15 @@ describe('api', () => {
   it('createWallet forwards AbortSignal so in-flight requests can be cancelled', async () => {
     const controller = new AbortController()
     const abortError = new DOMException('The operation was aborted', 'AbortError')
-    fetchMock.mockRejectedValue(abortError)
-    await expect(api.createWallet('tok', controller.signal)).rejects.toBe(abortError)
-    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal)
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+        })
+    )
+    const pending = api.createWallet('tok', controller.signal)
+    controller.abort(abortError)
+    await expect(pending).rejects.toBe(abortError)
   })
 
   it('getBalances GETs /balance', async () => {

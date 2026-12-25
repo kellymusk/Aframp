@@ -6,6 +6,7 @@
 export type UUID = string
 
 export const BASE_URL = '/backend'
+export const REQUEST_TIMEOUT_MS = 20_000
 
 /**
  * Amount fields are `i64` on the wire. JSON.parse would silently round anything
@@ -148,11 +149,20 @@ export async function withIdempotencyKey<T>(
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, token, signal, idempotencyKey, validate } = options
 
-  let response: Response
+  let timedOut = false
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => {
+    timedOut = true
+    controller.abort(new DOMException('The request timed out', 'TimeoutError'))
+  }, REQUEST_TIMEOUT_MS)
+  const forwardAbort = () => controller.abort(signal?.reason)
+  if (signal?.aborted) forwardAbort()
+  else signal?.addEventListener('abort', forwardAbort, { once: true })
+
   try {
-    response = await fetch(`${BASE_URL}${path}`, {
+    const response = await fetch(`${BASE_URL}${path}`, {
       method,
-      signal,
+      signal: controller.signal,
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -160,8 +170,38 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       },
       body: body === undefined ? undefined : stringifyWithBigInts(body),
     })
+
+    const text = await response.text()
+
+    if (!response.ok) {
+      // Only for calls that actually carried a token — a 401 from /login is a
+      // wrong password, not an expired session.
+      if (response.status === 401 && token) onUnauthorized?.()
+
+      let message = `Request failed (${response.status})`
+      let code: string | undefined
+      let field: string | undefined
+      try {
+        const parsed = JSON.parse(text) as { error?: string; code?: string; field?: string }
+        // Only 4xx responses carry messages meant for the user (validation,
+        // auth). A 5xx body may contain internal details, so it is never shown.
+        if (parsed.error && response.status < 500) message = parsed.error
+        code = parsed.code
+        field = parsed.field
+      } catch {
+        // Non-JSON body (proxy error page, panic); keep the status-code message.
+      }
+      if (response.status >= 500) message = SERVER_ERROR_MESSAGE
+      throw new ApiError(message, response.status, code, field)
+    }
+
+    return text ? parseWithBigInts<T>(text) : (undefined as T)
   } catch (cause) {
+    if (timedOut) {
+      throw new ApiError('The server took too long to respond. Please try again.', 0)
+    }
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
+    if (cause instanceof ApiError) throw cause
     // Also what a CORS rejection looks like from the browser's side. Every
     // page that doesn't special-case `status === 0` falls back to showing
     // this message as-is, so it stays generic — no backend URL, nothing
@@ -170,46 +210,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       "We can't reach the server right now. Check your connection and try again.",
       0
     )
+  } finally {
+    clearTimeout(timeoutId)
+    signal?.removeEventListener('abort', forwardAbort)
   }
-
-  const text = await response.text()
-
-  if (!response.ok) {
-    // Only for calls that actually carried a token — a 401 from /login is a
-    // wrong password, not an expired session.
-    if (response.status === 401 && token) onUnauthorized?.()
-
-    let message = `Request failed (${response.status})`
-    let code: string | undefined
-    let field: string | undefined
-    try {
-      const parsed = JSON.parse(text) as { error?: string; code?: string; field?: string }
-      // Only 4xx responses carry messages meant for the user (validation,
-      // auth). A 5xx body may contain internal details, so it is never shown.
-      if (parsed.error && response.status < 500) message = parsed.error
-      code = parsed.code
-      field = parsed.field
-    } catch {
-      // Non-JSON body (proxy error page, panic); keep the status-code message.
-    }
-
-    if (response.status >= 500) message = SERVER_ERROR_MESSAGE
-    throw new ApiError(message, response.status, code, field)
-  }
-
-  const parsed = text ? parseWithBigInts<T>(text) : (undefined as T)
-
-  if (validate) {
-    try {
-      validate(parsed)
-    } catch (cause) {
-      throw new ApiError(
-        cause instanceof Error ? cause.message : 'Unexpected response shape from the server.',
-        response.status,
-        'INVALID_RESPONSE_SHAPE'
-      )
-    }
-  }
-
-  return parsed
 }
