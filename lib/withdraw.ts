@@ -33,7 +33,7 @@ export interface WithdrawalAssetConfig {
  * Per-asset cash-out rules. Minimums are stopgap figures mirroring each
  * provider's own floor (Paystack NGN 50, M-Pesa KES 10, MoMo GHS 5).
  */
-export const WITHDRAWAL_ASSET_CONFIG: Record<WithdrawalAsset, WithdrawalAssetConfig> = {
+const WITHDRAWAL_ASSET_CONFIG: Record<WithdrawalAsset, WithdrawalAssetConfig> = {
   cNGN: {
     asset: 'cNGN',
     country: 'Nigeria',

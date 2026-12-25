@@ -75,7 +75,9 @@ researchers who act in good faith and follow this policy.
 - Denial-of-service attacks that only affect your own account
 - Theoretical vulnerabilities without a practical exploit
 - Issues in third-party dependencies (report those upstream; let us know
-  if you believe they affect AFRAMP specifically)
+  if you believe they affect AFRAMP specifically). Known `npm audit`
+  advisories and why they're accepted are tracked in
+  [docs/security/npm-audit.md](docs/security/npm-audit.md).
 - Social engineering of AFRAMP team members
 
 ---

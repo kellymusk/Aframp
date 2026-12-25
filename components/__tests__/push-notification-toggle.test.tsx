@@ -145,3 +145,105 @@ describe('PushNotificationToggle', () => {
     expect(await screen.findByText('Permission denied.')).toBeInTheDocument()
   })
 })
+
+describe('PushNotificationToggle edge cases', () => {
+  it('ignores a status result that arrives after it has been unmounted', async () => {
+    let resolveStatus: (value: { enabled: boolean }) => void = () => {}
+    mockApi.getPushSubscriptionStatus.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStatus = resolve
+      })
+    )
+    const { unmount } = render(<PushNotificationToggle />)
+    unmount()
+
+    await act(() => Promise.resolve().then(() => resolveStatus({ enabled: true })))
+
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('ignores a status failure that arrives after it has been unmounted', async () => {
+    let rejectStatus: (reason: Error) => void = () => {}
+    mockApi.getPushSubscriptionStatus.mockReturnValue(
+      new Promise((_, reject) => {
+        rejectStatus = reject
+      })
+    )
+    const { unmount } = render(<PushNotificationToggle />)
+    unmount()
+
+    await act(() => Promise.resolve().then(() => rejectStatus(new Error('offline'))))
+
+    expect(screen.queryByText('offline')).not.toBeInTheDocument()
+  })
+
+  it('shows a spinner instead of the switch while the backend status is loading', () => {
+    mockApi.getPushSubscriptionStatus.mockReturnValue(new Promise(() => {}))
+    render(<PushNotificationToggle />)
+
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.getByText('Payment alerts')).toBeInTheDocument()
+  })
+
+  it('shows a fallback error when saving the subscription fails without a message', async () => {
+    mockApi.registerPushSubscription.mockRejectedValue('nope')
+    render(<PushNotificationToggle />)
+    await screen.findByRole('switch')
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('aframp:push-subscribe', { detail: {} }))
+    })
+
+    expect(await screen.findByText('Could not save subscription')).toBeInTheDocument()
+  })
+
+  it('shows the error message when removing the subscription fails', async () => {
+    mockApi.unregisterPushSubscription.mockRejectedValue(new Error('remove failed'))
+    render(<PushNotificationToggle />)
+    await screen.findByRole('switch')
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('aframp:push-unsubscribe'))
+    })
+
+    expect(await screen.findByText('remove failed')).toBeInTheDocument()
+  })
+
+  it('clears a previous save error when the switch is toggled again', async () => {
+    mockApi.registerPushSubscription.mockRejectedValue(new Error('save failed'))
+    render(<PushNotificationToggle />)
+    const toggle = await screen.findByRole('switch')
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('aframp:push-subscribe', { detail: {} }))
+    })
+    expect(await screen.findByText('save failed')).toBeInTheDocument()
+
+    await userEvent.click(toggle)
+    expect(screen.queryByText('save failed')).not.toBeInTheDocument()
+  })
+
+  it('turns on once the subscription is saved on the backend', async () => {
+    hookState({ subscribed: true })
+    render(<PushNotificationToggle />)
+    expect(await screen.findByRole('switch')).not.toBeChecked()
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('aframp:push-subscribe', { detail: {} }))
+    })
+
+    await waitFor(() => expect(screen.getByRole('switch')).toBeChecked())
+  })
+
+  it('stops listening for subscription events after it is unmounted', async () => {
+    const { unmount } = render(<PushNotificationToggle />)
+    await screen.findByRole('switch')
+    unmount()
+
+    window.dispatchEvent(new CustomEvent('aframp:push-subscribe', { detail: {} }))
+    window.dispatchEvent(new CustomEvent('aframp:push-unsubscribe'))
+
+    expect(mockApi.registerPushSubscription).not.toHaveBeenCalled()
+    expect(mockApi.unregisterPushSubscription).not.toHaveBeenCalled()
+  })
+})

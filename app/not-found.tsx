@@ -1,5 +1,9 @@
 import { cookies } from 'next/headers'
 import ErrorLayout from '@/components/error/ErrorLayout'
+import { hasSessionCookie } from '@/lib/session-cookie'
+
+export default async function NotFound() {
+  const signedIn = await hasSessionCookie()
 
 // Matches app/api/session/route.ts — not shared from there since that
 // module also exports route handlers, which this server component can't import.

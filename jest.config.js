@@ -49,7 +49,7 @@ const customJestConfig = {
 module.exports = async () => {
   const config = await createJestConfig(customJestConfig)()
   config.transformIgnorePatterns = [
-    '/node_modules/(?!(rettime|until-async|strict-event-emitter|@mswjs|@open-draft)/)',
+    '/node_modules/(?!(rettime|until-async|strict-event-emitter|@mswjs|@open-draft|next-intl|use-intl|intl-messageformat|@formatjs|@schummar)/)',
   ]
   return config
 }

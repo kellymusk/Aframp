@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 
 import AppLayout from '../layout'
+import enMessages from '@/messages/en.json'
 import { useSession } from '@/components/session-provider'
 import { useRouter, usePathname } from 'next/navigation'
 
@@ -17,6 +19,16 @@ const mockUseSession = useSession as jest.Mock
 const mockUseRouter = useRouter as jest.Mock
 const mockUsePathname = usePathname as jest.Mock
 
+function renderLayout() {
+  return render(
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      <AppLayout>
+        <p>Page content</p>
+      </AppLayout>
+    </NextIntlClientProvider>
+  )
+}
+
 describe('AppLayout skip-to-main-content link (#476)', () => {
   beforeEach(() => {
     jest.clearAllMocks()
@@ -30,11 +42,7 @@ describe('AppLayout skip-to-main-content link (#476)', () => {
   })
 
   it('renders a visually-hidden skip link targeting #main-content as the first focusable element', () => {
-    render(
-      <AppLayout>
-        <p>Page content</p>
-      </AppLayout>
-    )
+    renderLayout()
 
     const skipLink = screen.getByRole('link', { name: 'Skip to main content' })
     expect(skipLink).toHaveAttribute('href', '#main-content')
@@ -47,11 +55,7 @@ describe('AppLayout skip-to-main-content link (#476)', () => {
   })
 
   it('targets a main element with id="main-content"', () => {
-    render(
-      <AppLayout>
-        <p>Page content</p>
-      </AppLayout>
-    )
+    renderLayout()
 
     const main = document.getElementById('main-content')
     expect(main).not.toBeNull()
@@ -62,11 +66,7 @@ describe('AppLayout skip-to-main-content link (#476)', () => {
   it('does not render the skip link (or sidebar) while the session is not ready', () => {
     mockUseSession.mockReturnValue({ session: null, ready: false, signOut: jest.fn() })
 
-    render(
-      <AppLayout>
-        <p>Page content</p>
-      </AppLayout>
-    )
+    renderLayout()
 
     expect(screen.queryByRole('link', { name: 'Skip to main content' })).not.toBeInTheDocument()
   })

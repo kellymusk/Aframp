@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Payment } from '@/lib/api'
+import { APP_LOCALE } from '@/lib/locale'
 import { assetsInSeries, buildDailyRevenue } from '@/lib/revenue'
 
 /** Bar chart of total confirmed payments per day for the last 7 days (#494). */
@@ -38,7 +39,7 @@ export function RevenueChart({ payments }: { payments: Payment[] }) {
           <h2 className="text-lg font-bold tracking-tight text-white">Revenue</h2>
           {selected && (
             <p className="mt-1 text-sm text-white tabular-nums">
-              {(weeklyTotals[selected] ?? 0).toLocaleString('en-NG', {
+              {(weeklyTotals[selected] ?? 0).toLocaleString(APP_LOCALE, {
                 maximumFractionDigits: 2,
               })}{' '}
               <span className="text-dim">{selected}</span>
@@ -93,7 +94,7 @@ export function RevenueChart({ payments }: { payments: Payment[] }) {
                 tickLine={false}
                 width={56}
                 tickFormatter={(value: number) =>
-                  value.toLocaleString('en-NG', { notation: 'compact' })
+                  value.toLocaleString(APP_LOCALE, { notation: 'compact' })
                 }
               />
               <Tooltip

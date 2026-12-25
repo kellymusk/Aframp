@@ -38,6 +38,15 @@ describe('CSP nonce proxy (#632)', () => {
     expect(scriptSrc).toMatch(/'nonce-[A-Za-z0-9_-]+'/)
   })
 
+  it('allows mainnet and testnet Stellar status endpoints in connect-src', async () => {
+    const res = await proxy(makeRequest('/'))
+    const csp = res.headers.get('content-security-policy') ?? ''
+    const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src'))
+
+    expect(connectSrc).toContain('https://status.stellar.org')
+    expect(connectSrc).toContain('https://status.testnet.stellar.org')
+  })
+
   it('forwards the nonce in the x-nonce response header', async () => {
     const res = await proxy(makeRequest('/'))
     const nonce = res.headers.get('x-nonce')
@@ -63,17 +72,56 @@ describe('CSP nonce proxy (#632)', () => {
     expect(nonce1).not.toBe(nonce2)
   })
 
-  it('still sets other security headers', async () => {
+  it('leaves static security headers to next.config.mjs', async () => {
     const res = await proxy(makeRequest('/'))
-    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
-    expect(res.headers.get('x-frame-options')).toBe('DENY')
-    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+    for (const header of [
+      'x-content-type-options',
+      'x-frame-options',
+      'x-xss-protection',
+      'referrer-policy',
+      'permissions-policy',
+      'cross-origin-opener-policy',
+      'cross-origin-resource-policy',
+    ]) {
+      expect(res.headers.get(header)).toBeNull()
+    }
   })
 
-  it('allows same-origin camera access for the QR scanner (#636)', async () => {
-    const res = await proxy(makeRequest('/'))
-    const policy = res.headers.get('permissions-policy') ?? ''
-    expect(policy).toContain('camera=(self)')
-    expect(policy).not.toContain('camera=()')
+  // #1430
+  describe('CSP violation reporting', () => {
+    const originalDsn = process.env.NEXT_PUBLIC_SENTRY_DSN
+
+    afterEach(() => {
+      if (originalDsn === undefined) delete process.env.NEXT_PUBLIC_SENTRY_DSN
+      else process.env.NEXT_PUBLIC_SENTRY_DSN = originalDsn
+    })
+
+    it('adds no reporting directive or header when no DSN is set', async () => {
+      delete process.env.NEXT_PUBLIC_SENTRY_DSN
+      const res = await proxy(makeRequest('/'))
+      const csp = res.headers.get('content-security-policy') ?? ''
+      expect(csp).not.toContain('report-uri')
+      expect(csp).not.toContain('report-to')
+      expect(res.headers.get('reporting-endpoints')).toBeNull()
+    })
+
+    it('adds report-uri, report-to, and a matching Reporting-Endpoints header when a DSN is set', async () => {
+      process.env.NEXT_PUBLIC_SENTRY_DSN = 'https://abc123@o456.ingest.sentry.io/789'
+      const res = await proxy(makeRequest('/'))
+      const csp = res.headers.get('content-security-policy') ?? ''
+      const expectedUri = 'https://o456.ingest.sentry.io/api/789/security/?sentry_key=abc123'
+
+      expect(csp).toContain(`report-uri ${expectedUri}`)
+      expect(csp).toContain('report-to csp-endpoint')
+      expect(res.headers.get('reporting-endpoints')).toBe(`csp-endpoint="${expectedUri}"`)
+    })
+
+    it('adds no reporting directive when the DSN is malformed', async () => {
+      process.env.NEXT_PUBLIC_SENTRY_DSN = 'not-a-valid-dsn'
+      const res = await proxy(makeRequest('/'))
+      const csp = res.headers.get('content-security-policy') ?? ''
+      expect(csp).not.toContain('report-uri')
+      expect(res.headers.get('reporting-endpoints')).toBeNull()
+    })
   })
 })
