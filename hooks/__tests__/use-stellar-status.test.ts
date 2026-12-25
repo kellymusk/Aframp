@@ -1,5 +1,11 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { useStellarStatus } from '@/hooks/use-stellar-status'
+import { captureError, log } from '@/lib/observability'
+
+jest.mock('@/lib/observability', () => ({
+  captureError: jest.fn(),
+  log: jest.fn(),
+}))
 
 // Mock fetch globally
 const mockFetch = jest.fn()
@@ -101,7 +107,8 @@ describe('useStellarStatus', () => {
   })
 
   it('returns error status when fetch fails', async () => {
-    mockFetch.mockRejectedValue(new Error('Network error'))
+    const error = new Error('Network error')
+    mockFetch.mockRejectedValue(error)
 
     const { result } = renderHook(() => useStellarStatus())
 
@@ -109,6 +116,11 @@ describe('useStellarStatus', () => {
       expect(result.current.status).toBe('error')
       expect(result.current.description).toBe('Unable to fetch network status')
     })
+
+    expect(captureError).toHaveBeenCalledWith(
+      error,
+      expect.objectContaining({ context: expect.stringContaining('Stellar status fetch failed') })
+    )
   })
 
   it('returns error status when response is not ok', async () => {
@@ -122,6 +134,28 @@ describe('useStellarStatus', () => {
       expect(result.current.status).toBe('error')
       expect(result.current.description).toBe('Unable to fetch network status')
     })
+
+    expect(captureError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ context: expect.stringContaining('Stellar status fetch failed') })
+    )
+  })
+
+  it('logs a warning when fetch rejects with a non-Error value', async () => {
+    mockFetch.mockRejectedValue('boom')
+
+    const { result } = renderHook(() => useStellarStatus())
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('error')
+      expect(result.current.description).toBe('Unable to fetch network status')
+    })
+
+    expect(log).toHaveBeenCalledWith(
+      'warning',
+      expect.stringContaining('Stellar status fetch failed'),
+      expect.anything()
+    )
   })
 
   it('polls status every 60 seconds', async () => {

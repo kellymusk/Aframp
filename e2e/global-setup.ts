@@ -8,7 +8,19 @@ import type { FullConfig } from '@playwright/test'
  * compiling in parallel that can outlast the URL assertion. Compile every
  * route the specs visit before any test starts.
  */
-const ROUTES = ['/', '/login', '/verify', '/home', '/charge', '/request/warm-up']
+const ROUTES = [
+  '/',
+  '/login',
+  '/forgot-password',
+  '/verify',
+  '/home',
+  '/charge',
+  '/contacts',
+  '/send',
+  '/settings',
+  '/settings/api-keys',
+  '/request/warm-up',
+]
 
 export default async function globalSetup(config: FullConfig) {
   const baseURL = config.projects[0].use.baseURL

@@ -94,7 +94,9 @@ export function UseCases() {
 
           {useCaseTiles.map(({ title, blurb, chips, metric }, i) => (
             <Card key={title}>
-              <IconBadge icon={tileIcons[i]} />
+              {/* #1432: tileIcons is a fixed literal array with one entry
+                  per useCaseTiles entry, so index i is provably in range. */}
+              <IconBadge icon={tileIcons[i]!} />
               <h3 className="text-charcoal dark:text-white mt-5 font-bold">{title}</h3>
               <p className="text-charcoal/70 dark:text-white/70 mt-2 text-sm leading-relaxed">
                 {blurb}

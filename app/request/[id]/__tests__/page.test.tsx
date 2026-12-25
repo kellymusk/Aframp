@@ -104,8 +104,12 @@ describe('PaymentRequestPage polling', () => {
     mockGetPaymentRequest.mockRejectedValue(networkError())
 
     await renderPage()
+    // Backoff: 6s after the first failure, 12s after the second.
     await advance(POLL_INTERVAL_MS)
+    expect(mockGetPaymentRequest).toHaveBeenCalledTimes(1)
     await advance(POLL_INTERVAL_MS)
+    expect(mockGetPaymentRequest).toHaveBeenCalledTimes(2)
+    await advance(POLL_INTERVAL_MS * 4)
 
     expect(mockGetPaymentRequest).toHaveBeenCalledTimes(3)
 
@@ -126,13 +130,69 @@ describe('PaymentRequestPage polling', () => {
       .mockResolvedValue(pendingRequest())
 
     await renderPage()
-    for (let i = 0; i < 5; i++) await advance(POLL_INTERVAL_MS)
+    // fail → 6s, fail → 12s, ok → 3s, fail → 6s (counter was reset), fail → 12s
+    for (const ms of [6000, 12000, 3000, 6000, 12000]) await advance(ms)
 
     // Two failures, a success, two more failures, then success: never three in a row,
     // so polling is still running.
     expect(mockGetPaymentRequest).toHaveBeenCalledTimes(6)
     await advance(POLL_INTERVAL_MS)
     expect(mockGetPaymentRequest).toHaveBeenCalledTimes(7)
+  })
+
+  describe('tab visibility', () => {
+    let hidden = false
+
+    beforeAll(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    })
+
+    afterEach(() => {
+      hidden = false
+    })
+
+    async function setHidden(value: boolean) {
+      hidden = value
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+        await Promise.resolve()
+      })
+    }
+
+    it('pauses polling while the tab is hidden', async () => {
+      mockGetPaymentRequest.mockResolvedValue(pendingRequest())
+
+      await renderPage()
+      expect(mockGetPaymentRequest).toHaveBeenCalledTimes(1)
+
+      await setHidden(true)
+      await advance(POLL_INTERVAL_MS * 10)
+      expect(mockGetPaymentRequest).toHaveBeenCalledTimes(1)
+    })
+
+    it('refreshes immediately when the tab becomes visible, then resumes polling', async () => {
+      mockGetPaymentRequest.mockResolvedValue(pendingRequest())
+
+      await renderPage()
+      await setHidden(true)
+      await advance(POLL_INTERVAL_MS * 10)
+
+      await setHidden(false)
+      expect(mockGetPaymentRequest).toHaveBeenCalledTimes(2)
+
+      await advance(POLL_INTERVAL_MS)
+      expect(mockGetPaymentRequest).toHaveBeenCalledTimes(3)
+    })
+
+    it('does not restart polling on return once the request has settled', async () => {
+      mockGetPaymentRequest.mockResolvedValue(pendingRequest({ status: 'paid' }))
+
+      await renderPage()
+      await setHidden(true)
+      await setHidden(false)
+
+      expect(mockGetPaymentRequest).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('stops polling once the request is paid', async () => {

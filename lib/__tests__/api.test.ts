@@ -309,6 +309,7 @@ describe('api', () => {
         user_id: 'u',
         email: 'e',
         name: 'n',
+        is_admin: false,
         created_at: '',
         merchant_id: null,
         merchant_name: null,
@@ -317,6 +318,17 @@ describe('api', () => {
     await api.getMe('tok')
     expect(fetchMock.mock.calls[0][0]).toBe('/backend/me')
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer tok' })
+  })
+
+  // #1433
+  it('getMe rejects a malformed response instead of returning it as-is', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ user_id: 'u', email: 'e' /* name, is_admin, created_at missing */ })
+    )
+    await expect(api.getMe('tok')).rejects.toMatchObject({
+      name: 'ApiError',
+      code: 'INVALID_RESPONSE_SHAPE',
+    })
   })
 
   it('getWallet GETs /wallet', async () => {
@@ -411,10 +423,33 @@ describe('api', () => {
   })
 
   it('getPaymentRequest fetches without a token', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({}))
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        id: 'abc',
+        merchant_id: 'm',
+        address: 'GADDRESS',
+        network: 'testnet',
+        amount_stroops: 5000000,
+        asset: 'USDC',
+        memo: '',
+        status: 'pending',
+        expires_at: '',
+        created_at: '',
+        sep7_uri: null,
+      })
+    )
     await api.getPaymentRequest('abc')
     expect(fetchMock.mock.calls[0][0]).toBe('/backend/payment-requests/abc')
     expect(fetchMock.mock.calls[0][1].headers).toEqual({})
+  })
+
+  // #1433
+  it('getPaymentRequest rejects a malformed response instead of returning it as-is', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ id: 'abc', status: 'not-a-real-status' }))
+    await expect(api.getPaymentRequest('abc')).rejects.toMatchObject({
+      name: 'ApiError',
+      code: 'INVALID_RESPONSE_SHAPE',
+    })
   })
 
   it('createWithdrawal posts bank details and defaults to cNGN', async () => {
