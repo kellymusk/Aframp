@@ -80,25 +80,19 @@ describe('CSP nonce proxy (#632)', () => {
     expect(nonce1).not.toBe(nonce2)
   })
 
-  it('still sets other security headers', async () => {
+  it('leaves static security headers to next.config.mjs', async () => {
     const res = await proxy(makeRequest('/'))
-    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
-    expect(res.headers.get('x-frame-options')).toBe('DENY')
-    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
-  })
-
-  it('allows same-origin camera access for the QR scanner (#636)', async () => {
-    const res = await proxy(makeRequest('/'))
-    const policy = res.headers.get('permissions-policy') ?? ''
-    expect(policy).toContain('camera=(self)')
-    expect(policy).not.toContain('camera=()')
-  })
-
-  // #1428
-  it('sets Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy to same-origin', async () => {
-    const res = await proxy(makeRequest('/'))
-    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin')
-    expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin')
+    for (const header of [
+      'x-content-type-options',
+      'x-frame-options',
+      'x-xss-protection',
+      'referrer-policy',
+      'permissions-policy',
+      'cross-origin-opener-policy',
+      'cross-origin-resource-policy',
+    ]) {
+      expect(res.headers.get(header)).toBeNull()
+    }
   })
 
   // #1430

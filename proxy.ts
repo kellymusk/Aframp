@@ -51,7 +51,7 @@ export function proxy(request: NextRequest) {
     `style-src 'self' 'nonce-${nonce}'`,
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    "connect-src 'self' https://api.coingecko.com https://horizon.stellar.org https://horizon-testnet.stellar.org https://status.stellar.org https://*.sentry.io https://*.ingest.us.sentry.io https://vitals.vercel-insights.com",
+    "connect-src 'self' https://api.coingecko.com https://horizon.stellar.org https://horizon-testnet.stellar.org https://status.stellar.org https://status.testnet.stellar.org https://*.sentry.io https://*.ingest.us.sentry.io https://vitals.vercel-insights.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -79,18 +79,6 @@ export function proxy(request: NextRequest) {
 
   response.headers.set('x-nonce', nonce)
   response.headers.set('Content-Security-Policy', csp)
-  response.headers.set('X-Content-Type-Options', 'nosniff')
-  response.headers.set('X-Frame-Options', 'DENY')
-  response.headers.set('X-XSS-Protection', '1; mode=block')
-  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
-  response.headers.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
-  // #1428: isolates this browsing context from cross-origin windows/openers
-  // and stops other origins from loading this app's own resources. Simple
-  // top-level navigation (the Ozow redirect, wallet deep links) is
-  // unaffected — only cross-origin window.opener access and cross-origin
-  // resource fetches of this app's own pages/assets are restricted.
-  response.headers.set('Cross-Origin-Opener-Policy', 'same-origin')
-  response.headers.set('Cross-Origin-Resource-Policy', 'same-origin')
   if (reportUri) {
     response.headers.set('Reporting-Endpoints', `csp-endpoint="${reportUri}"`)
   }

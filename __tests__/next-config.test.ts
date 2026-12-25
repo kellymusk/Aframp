@@ -1,4 +1,20 @@
 import { resolveBackendUrl } from '@/lib/config/backend-url.mjs'
+import { getHstsHeaders } from '@/lib/config/hsts.mjs'
+
+describe('getHstsHeaders', () => {
+  it('adds the preload HSTS policy in production', () => {
+    expect(getHstsHeaders('production')).toEqual([
+      {
+        key: 'Strict-Transport-Security',
+        value: 'max-age=63072000; includeSubDomains; preload',
+      },
+    ])
+  })
+
+  it.each(['development', 'test', undefined])('omits HSTS outside production (%p)', (nodeEnv) => {
+    expect(getHstsHeaders(nodeEnv)).toEqual([])
+  })
+})
 
 describe('resolveBackendUrl (NEXT_API_URL)', () => {
   it('accepts an absolute https URL', () => {

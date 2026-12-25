@@ -2,6 +2,7 @@ import { withSentryConfig } from '@sentry/nextjs/config'
 import withBundleAnalyzer from '@next/bundle-analyzer'
 import createNextIntlPlugin from 'next-intl/plugin'
 import { resolveBackendUrl } from './lib/config/backend-url.mjs'
+import { getHstsHeaders } from './lib/config/hsts.mjs'
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -63,26 +64,25 @@ const nextConfig = {
   },
   headers() {
     // NOTE: The Content-Security-Policy header with per-request nonce is now
-    // set by proxy.ts (#632, formerly middleware.ts). The static-file entries below apply only to
-    // assets that bypass proxy.ts (e.g. _next/static) and therefore do NOT
-    // include script-src so they don't clobber the nonce injected by the
-    // proxy on page routes.
+    // set by proxy.ts (#632, formerly middleware.ts). The headers below are
+    // defined here once; they do not include script-src, so they don't
+    // clobber the nonce injected by the proxy on page routes.
     //
     // Permissions-Policy: `camera=(self)` is required by the QR scanner in
     // components/send/qr-scanner.tsx, which calls getUserMedia. `camera=()`
-    // would silently block it in production (#636). proxy.ts sets the same
-    // value on page routes.
+    // would silently block it in production (#636).
     return [
       {
         source: '/(.*)',
         headers: [
+          ...getHstsHeaders(process.env.NODE_ENV),
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'X-XSS-Protection', value: '1; mode=block' },
+          { key: 'X-XSS-Protection', value: '0' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
-          // #1428: mirrors proxy.ts's COOP/CORP for the static assets
-          // (_next/static, etc.) that bypass the proxy entirely.
+          // #1428: isolates this browsing context from cross-origin
+          // windows/openers and resource fetches.
           { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
           { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
         ],

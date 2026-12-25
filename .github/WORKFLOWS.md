@@ -58,6 +58,18 @@ matters in production. The `build-mainnet` job runs those same build-time checks
 production-shaped env vars on every PR before it merges to `main`, catching
 environment-specific failures before they reach the release pipeline.
 
+#### Docker Build & Health Check (pull requests only)
+
+- Builds the production `Dockerfile` with a dummy `NEXT_API_URL` (`http://backend.invalid`),
+  starts the image and waits up to about 3 minutes for Docker to report it `healthy`, using the
+  `HEALTHCHECK` from the Dockerfile (`scripts/healthcheck.js`).
+- Fails if the image does not build, the container exits, or it reports `unhealthy` or never
+  becomes healthy. The container logs are printed on failure.
+- The job always reports a status on pull requests, but the build is skipped unless the PR
+  touches Docker or app code (`Dockerfile*`, `.dockerignore`, `package*.json`, `next.config.mjs`,
+  `proxy.ts`, `scripts/healthcheck.js`, `ci.yml`, or anything under `app/`, `components/`,
+  `hooks/`, `lib/`, `public/`, `styles/` or `types/`).
+
 **Duration:** ~10-15 minutes
 
 **Failure Handling:** Pipeline fails if any job fails, blocking merge. `main` has branch

@@ -1,13 +1,30 @@
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 
-// #1427: __Host- makes the browser enforce Secure, Path=/ and no Domain on
-// this cookie, so a sibling subdomain can't set or shadow it. __Host-
-// cookies are rejected outright unless Secure is actually set, which dev
-// (plain http) never has — so dev keeps the unprefixed name.
-const LEGACY_COOKIE_NAME = 'aframp.session'
-const COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-aframp.session' : LEGACY_COOKIE_NAME
+import { LEGACY_SESSION_COOKIE_NAME as LEGACY_COOKIE_NAME, SESSION_COOKIE_NAME as COOKIE_NAME } from '@/lib/session-cookie'
+
 const COOKIE_MAX_AGE = 60 * 60 * 24 // 24 hours, matching JWT expiry
+
+type SessionBody = {
+  token: string
+  userId: string
+  merchantId?: string | null
+}
+
+function isSessionBody(value: unknown): value is SessionBody {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+
+  const body = value as Record<string, unknown>
+  return (
+    typeof body.token === 'string' &&
+    body.token.length > 0 &&
+    typeof body.userId === 'string' &&
+    body.userId.length > 0 &&
+    (body.merchantId === undefined ||
+      body.merchantId === null ||
+      typeof body.merchantId === 'string')
+  )
+}
 
 export async function GET() {
   const cookieStore = await cookies()
@@ -24,13 +41,18 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json()) as {
-    token?: string
-    userId?: string
-    merchantId?: string | null
+  if (request.headers.get('origin') !== request.nextUrl.origin) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  if (!body.token || !body.userId) {
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  }
+
+  if (!isSessionBody(body)) {
     return NextResponse.json({ error: 'token and userId are required' }, { status: 400 })
   }
 

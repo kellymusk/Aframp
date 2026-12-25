@@ -2,54 +2,7 @@ version: 2
 updates:
   - package-ecosystem: 'npm'
     directory: '/'
-    target-branch: 'dev'
-    schedule:
-      interval: 'weekly'
-      day: 'monday'
-      time: '09:00'
-      timezone: 'Africa/Lagos'
-    open-pull-requests-limit: 10
-    labels:
-      - 'dependencies'
-      - 'security'
-    assignees:
-      - 'kellymusk'
-    commit-message:
-      prefix: 'fix'
-      prefix-development: 'chore'
-      include: 'scope'
-    groups:
-      stellar:
-        patterns:
-          - '@stellar/*'
-        update-types:
-          - 'minor'
-          - 'patch'
-      react:
-        patterns:
-          - 'react'
-          - 'react-dom'
-          - '@types/react'
-          - '@types/react-dom'
-        update-types:
-          - 'minor'
-          - 'patch'
-      radix:
-        patterns:
-          - '@radix-ui/*'
-        update-types:
-          - 'minor'
-          - 'patch'
-    ignore:
-      - dependency-name: 'next'
-        update-types: ['version-update:semver-major']
-    allow:
-      - dependency-type: 'direct'
-      - dependency-type: 'indirect'
-
-  - package-ecosystem: 'npm'
-    directory: '/'
-    target-branch: 'dev-frontend'
+    target-branch: 'main'
     schedule:
       interval: 'weekly'
       day: 'monday'
@@ -96,7 +49,7 @@ updates:
 
   - package-ecosystem: 'docker'
     directory: '/'
-    target-branch: 'dev-frontend'
+    target-branch: 'main'
     schedule:
       interval: 'weekly'
       day: 'monday'
@@ -118,6 +71,7 @@ updates:
   # and the trailing version comment.
   - package-ecosystem: 'github-actions'
     directory: '/'
+    target-branch: 'main'
     schedule:
       interval: 'weekly'
       day: 'monday'
