@@ -24,7 +24,9 @@ export const PHONE_COUNTRIES: PhoneCountry[] = [
   { code: 'TZ', name: 'Tanzania', dialCode: '255', nationalLengths: [9], example: '0712 345 678' },
 ]
 
-export const DEFAULT_PHONE_COUNTRY = PHONE_COUNTRIES[0]
+// #1432: PHONE_COUNTRIES is a fixed, non-empty literal array above, so
+// index 0 is provably always defined.
+export const DEFAULT_PHONE_COUNTRY = PHONE_COUNTRIES[0]!
 
 export function getPhoneCountry(code: string): PhoneCountry {
   return PHONE_COUNTRIES.find((country) => country.code === code) ?? DEFAULT_PHONE_COUNTRY

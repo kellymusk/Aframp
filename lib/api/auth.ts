@@ -197,9 +197,32 @@ export function logout(token?: string): Promise<void> {
   return request<void>('/logout', { method: 'POST', token })
 }
 
+// #1433: hand-written guard for /me's response shape — a renamed or
+// removed backend field should fail clearly here, not silently deep in
+// the UI (e.g. rendering "undefined" where a name was expected).
+function isMe(value: unknown): value is Me {
+  if (typeof value !== 'object' || value === null) return false
+  const v = value as Record<string, unknown>
+  return (
+    typeof v.user_id === 'string' &&
+    typeof v.email === 'string' &&
+    typeof v.name === 'string' &&
+    typeof v.is_admin === 'boolean' &&
+    typeof v.created_at === 'string' &&
+    (v.merchant_id === null || typeof v.merchant_id === 'string') &&
+    (v.merchant_name === null || typeof v.merchant_name === 'string')
+  )
+}
+
 /** The JWT carries only ids; this is how anything human-readable is rendered. */
 export function getMe(token: string, signal?: AbortSignal): Promise<Me> {
-  return request<Me>('/me', { token, signal })
+  return request<Me>('/me', {
+    token,
+    signal,
+    validate: (value) => {
+      if (!isMe(value)) throw new Error('Unexpected response shape for /me')
+    },
+  })
 }
 
 export function updateProfile(

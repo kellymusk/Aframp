@@ -1,0 +1,63 @@
+{
+  "common": {
+    "appName": "Aframp",
+    "signOut": "Se déconnecter",
+    "secureTagline": "Sécurisé. Non custodial. Toujours disponible.",
+    "close": "Fermer"
+  },
+  "nav": {
+    "merchantSubtitle": "Tableau de bord marchand",
+    "adminSubtitle": "Tableau de bord administrateur",
+    "home": "Accueil",
+    "charge": "Encaisser",
+    "sendMoney": "Envoyer de l'argent",
+    "contacts": "Contacts",
+    "payments": "Paiements",
+    "cashOut": "Retirer",
+    "wallet": "Portefeuille",
+    "settings": "Paramètres",
+    "admin": "Administration",
+    "overview": "Vue d'ensemble",
+    "merchants": "Marchands",
+    "users": "Utilisateurs",
+    "wallets": "Portefeuilles",
+    "transactions": "Transactions",
+    "withdrawals": "Retraits",
+    "paymentRequests": "Demandes de paiement",
+    "backToMerchant": "Retour à l'application marchand",
+    "main": "Principal",
+    "menu": "Menu",
+    "openMenu": "Ouvrir le menu",
+    "closeMenu": "Fermer le menu",
+    "language": "Langue",
+    "english": "English",
+    "french": "Français"
+  },
+  "wallet": {
+    "title": "Portefeuille",
+    "balances": "Soldes",
+    "paymentAddress": "Votre adresse de paiement",
+    "copyAddress": "Copier l'adresse",
+    "copied": "Copié",
+    "showQrCode": "Afficher le code QR",
+    "qrTitle": "Code QR du portefeuille",
+    "qrDescription": "Scannez ce code pour envoyer des fonds à votre adresse de paiement Aframp.",
+    "addressNote": "Aframp sécurise cette adresse pour vous. Vos clients y paient lorsqu'ils scannent un encaissement — vous n'avez jamais besoin de la partager directement.",
+    "setupTitle": "Configurez votre adresse de paiement",
+    "setupDescription": "Vous en avez besoin avant votre premier paiement. Cela ne prend qu'un instant.",
+    "createAddress": "Créer l'adresse de paiement",
+    "creating": "Configuration…",
+    "addFunds": "Ajouter des fonds",
+    "loading": "Chargement du portefeuille",
+    "errors": {
+      "load": "Impossible de charger votre compte",
+      "create": "Impossible de configurer votre adresse",
+      "backendDown": "Nous ne pouvons pas joindre le serveur de paiement pour le moment. Veuillez réessayer dans un instant.",
+      "copy": "Impossible de copier — veuillez sélectionner et copier l'adresse manuellement dans votre navigateur."
+    }
+  },
+  "appShell": {
+    "skipToContent": "Aller au contenu principal",
+    "offline": "Vous êtes hors ligne. Certaines fonctionnalités peuvent être indisponibles jusqu'au retour de votre connexion."
+  }
+}

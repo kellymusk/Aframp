@@ -6,6 +6,7 @@ import { StatusBreakdown } from '@/components/admin/status-breakdown'
 import { ErrorState } from '@/components/ui/error-state'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { api, type AdminOverview } from '@/lib/api'
+import { APP_LOCALE } from '@/lib/locale'
 import { formatStroops } from '@/lib/money'
 import { useAuthenticatedSession } from '@/components/session-provider'
 
@@ -50,12 +51,12 @@ export default function AdminOverviewPage() {
       </header>
 
       <div className="mt-6 grid gap-5 sm:grid-cols-3">
-        <StatCard label="Total users" value={overview.total_users.toLocaleString('en-NG')} />
+        <StatCard label="Total users" value={overview.total_users.toLocaleString(APP_LOCALE)} />
         <StatCard
           label="Total merchants"
-          value={overview.total_merchants.toLocaleString('en-NG')}
+          value={overview.total_merchants.toLocaleString(APP_LOCALE)}
         />
-        <StatCard label="Total wallets" value={overview.total_wallets.toLocaleString('en-NG')} />
+        <StatCard label="Total wallets" value={overview.total_wallets.toLocaleString(APP_LOCALE)} />
       </div>
 
       <div className="mt-5">

@@ -1,8 +1,18 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 import userEvent from '@testing-library/user-event'
 import WalletPage from '../page'
 import { useAuthenticatedSession, useSession } from '@/components/session-provider'
 import { api } from '@/lib/api'
+import enMessages from '@/messages/en.json'
+
+function renderPage() {
+  return render(
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      <WalletPage />
+    </NextIntlClientProvider>
+  )
+}
 
 jest.mock('@/components/session-provider', () => ({
   useAuthenticatedSession: jest.fn(),
@@ -74,7 +84,7 @@ describe('WalletPage - Clipboard functionality', () => {
       configurable: true,
     })
 
-    render(<WalletPage />)
+    renderPage()
 
     await waitFor(() => {
       expect(screen.getByText(mockWallet.address)).toBeInTheDocument()
@@ -98,7 +108,7 @@ describe('WalletPage - Clipboard functionality', () => {
       configurable: true,
     })
 
-    render(<WalletPage />)
+    renderPage()
 
     await waitFor(() => {
       expect(screen.getByText(mockWallet.address)).toBeInTheDocument()
@@ -125,7 +135,7 @@ describe('WalletPage - Clipboard functionality', () => {
       configurable: true,
     })
 
-    render(<WalletPage />)
+    renderPage()
 
     await waitFor(() => {
       expect(screen.getByText(mockWallet.address)).toBeInTheDocument()
@@ -152,7 +162,7 @@ describe('WalletPage - Clipboard functionality', () => {
 
     ;(api.getWallet as jest.Mock).mockRejectedValue(new Error('No wallet'))
 
-    render(<WalletPage />)
+    renderPage()
 
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /Copy address/i })).not.toBeInTheDocument()
@@ -175,7 +185,7 @@ describe('WalletPage - Clipboard functionality', () => {
       configurable: true,
     })
 
-    render(<WalletPage />)
+    renderPage()
 
     await waitFor(() => {
       expect(screen.getByText(mockWallet.address)).toBeInTheDocument()
@@ -210,7 +220,7 @@ describe('WalletPage - Clipboard functionality', () => {
       configurable: true,
     })
 
-    render(<WalletPage />)
+    renderPage()
 
     await waitFor(() => {
       expect(screen.getByText(mockWallet.address)).toBeInTheDocument()
