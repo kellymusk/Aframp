@@ -27,7 +27,7 @@ function sentryCspReportUri(dsn: string): string | null {
  * in the Content-Security-Policy header, replacing the broad 'unsafe-inline'
  * directive with 'nonce-{nonce}'. The nonce is forwarded to the page via the
  * `x-nonce` response header so that layout.tsx can read it with `headers()`
- * and apply it to inline <script> tags.
+ * and apply it to inline <script> and <style> tags.
  *
  * This proxy runs on every non-static, non-API-internal route.
  */
@@ -48,7 +48,7 @@ export function proxy(request: NextRequest) {
   const cspDirectives = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}'${devEval}`,
-    "style-src 'self' 'unsafe-inline'",
+    `style-src 'self' 'nonce-${nonce}'`,
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     "connect-src 'self' https://api.coingecko.com https://horizon.stellar.org https://horizon-testnet.stellar.org https://status.stellar.org https://status.testnet.stellar.org https://*.sentry.io https://*.ingest.us.sentry.io https://vitals.vercel-insights.com",

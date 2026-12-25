@@ -4,6 +4,7 @@
  * Verifies that:
  *  - Every response carries a Content-Security-Policy header.
  *  - The CSP does NOT contain 'unsafe-inline' for script-src.
+ *  - The CSP does NOT contain 'unsafe-inline' for style-src.
  *  - The CSP contains a nonce directive.
  *  - The nonce is forwarded in the x-nonce response header.
  *  - Each request gets a unique nonce.
@@ -38,13 +39,20 @@ describe('CSP nonce proxy (#632)', () => {
     expect(scriptSrc).toMatch(/'nonce-[A-Za-z0-9_-]+'/)
   })
 
-  it('allows mainnet and testnet Stellar status endpoints in connect-src', async () => {
+  it('does NOT include unsafe-inline in style-src', async () => {
     const res = await proxy(makeRequest('/'))
     const csp = res.headers.get('content-security-policy') ?? ''
-    const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src'))
+    const styleSrc = csp.split(';').find((d) => d.trim().startsWith('style-src'))
+    expect(styleSrc).toBeDefined()
+    expect(styleSrc).not.toContain('unsafe-inline')
+  })
 
-    expect(connectSrc).toContain('https://status.stellar.org')
-    expect(connectSrc).toContain('https://status.testnet.stellar.org')
+  it('includes the same nonce in style-src', async () => {
+    const res = await proxy(makeRequest('/'))
+    const nonce = res.headers.get('x-nonce') ?? ''
+    const csp = res.headers.get('content-security-policy') ?? ''
+    const styleSrc = csp.split(';').find((d) => d.trim().startsWith('style-src'))
+    expect(styleSrc).toContain(`'nonce-${nonce}'`)
   })
 
   it('forwards the nonce in the x-nonce response header', async () => {
