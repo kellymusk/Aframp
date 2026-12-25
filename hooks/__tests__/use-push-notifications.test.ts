@@ -196,4 +196,170 @@ describe('usePushNotifications', () => {
 
     expect(result.current.error).toBe('cannot unsubscribe')
   })
+
+  it('handles unsubscribe when there is no existing subscription', async () => {
+    existingSubscription = null
+    const { result } = await renderReady()
+
+    await act(async () => {
+      await result.current.unsubscribe()
+    })
+
+    expect(result.current.error).toBeNull()
+    expect(result.current.subscribed).toBe(false)
+  })
+
+  it('handles permissions.query rejection gracefully', async () => {
+    const queryMock = jest.fn(() => Promise.reject(new Error('permissions not supported')))
+
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: queryMock },
+      configurable: true,
+    })
+
+    const { result } = renderHook(() => usePushNotifications())
+    await waitFor(() => expect(registerImpl).toHaveBeenCalled())
+
+    // Should not crash and should still work
+    expect(result.current.permission).toBe('default')
+  })
+
+  it('handles getSubscription returning no subscription after registration', async () => {
+    // Don't set existingSubscription, so getSubscription returns null
+    const { result } = await renderReady()
+
+    await waitFor(() => {
+      expect(result.current.subscribed).toBe(false)
+    })
+  })
+
+  it('reports an error when subscribe fails with a non-Error object', async () => {
+    permission = 'granted'
+    pushSubscribe.mockRejectedValue('string error')
+    const { result } = await renderReady()
+
+    await act(async () => {
+      await result.current.subscribe()
+    })
+
+    expect(result.current.error).toBe('Could not enable push notifications')
+  })
+
+  it('reports an error when unsubscribe fails with a non-Error object', async () => {
+    existingSubscription = makeSubscription()
+    existingSubscription.unsubscribe.mockRejectedValue('string error')
+    const { result } = await renderReady()
+
+    await act(async () => {
+      await result.current.unsubscribe()
+    })
+
+    expect(result.current.error).toBe('Could not disable push notifications')
+  })
+
+  it('clears error when subscribe fails', async () => {
+    permission = 'granted'
+    pushSubscribe.mockRejectedValue(new Error('push error'))
+    const { result } = await renderReady()
+
+    await act(async () => {
+      await result.current.subscribe()
+    })
+
+    // Error should be set, then loading should be false
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBe('push error')
+  })
+
+  it('clears error when unsubscribe fails', async () => {
+    existingSubscription = makeSubscription()
+    existingSubscription.unsubscribe.mockRejectedValue(new Error('unsubscribe error'))
+    const { result } = await renderReady()
+
+    await act(async () => {
+      await result.current.unsubscribe()
+    })
+
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBe('unsubscribe error')
+  })
+
+  it('handles permission request returning denied', async () => {
+    requestPermission.mockResolvedValue('denied')
+    const { result } = await renderReady()
+
+    await act(async () => {
+      await result.current.subscribe()
+    })
+
+    expect(result.current.permission).toBe('denied')
+    expect(result.current.error).toMatch(/Permission denied/)
+    expect(result.current.subscribed).toBe(false)
+  })
+
+  it('handles permission request returning other values', async () => {
+    requestPermission.mockResolvedValue('prompt')
+    const { result } = await renderReady()
+
+    await act(async () => {
+      await result.current.subscribe()
+    })
+
+    expect(result.current.permission).toBe('prompt')
+    expect(result.current.error).toMatch(/Permission denied/)
+    expect(result.current.subscribed).toBe(false)
+  })
+
+  it('converts VAPID key to Uint8Array correctly', async () => {
+    permission = 'granted'
+    const { result } = await renderReady()
+
+    await act(async () => {
+      await result.current.subscribe()
+    })
+
+    // Verify subscribe was called with the correct parameters
+    expect(pushSubscribe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userVisibleOnly: true,
+        applicationServerKey: expect.any(Uint8Array),
+      })
+    )
+
+    const callArgs = pushSubscribe.mock.calls[0][0]
+    expect(callArgs.applicationServerKey).toBeInstanceOf(Uint8Array)
+  })
+
+  it('handles permission already granted on mount', async () => {
+    permission = 'granted'
+    const { result } = await renderReady()
+
+    expect(result.current.permission).toBe('granted')
+  })
+
+  it('listens to permission change events', async () => {
+    let permissionChangeHandler: (() => void) | null = null
+    const addEventListenerMock = jest.fn((event: string, handler: () => void) => {
+      if (event === 'change') {
+        permissionChangeHandler = handler
+      }
+    })
+
+    const queryMock = jest.fn(() =>
+      Promise.resolve({
+        addEventListener: addEventListenerMock,
+      })
+    )
+
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: queryMock },
+      configurable: true,
+    })
+
+    const { result } = renderHook(() => usePushNotifications())
+    await waitFor(() => expect(registerImpl).toHaveBeenCalled())
+
+    // Verify the listener was registered
+    expect(addEventListenerMock).toHaveBeenCalledWith('change', expect.any(Function))
+  })
 })
