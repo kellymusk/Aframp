@@ -2,6 +2,7 @@ import { withSentryConfig } from '@sentry/nextjs/config'
 import withBundleAnalyzer from '@next/bundle-analyzer'
 import createNextIntlPlugin from 'next-intl/plugin'
 import { resolveBackendUrl } from './lib/config/backend-url.mjs'
+import { getHstsHeaders } from './lib/config/hsts.mjs'
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -74,6 +75,7 @@ const nextConfig = {
       {
         source: '/(.*)',
         headers: [
+          ...getHstsHeaders(process.env.NODE_ENV),
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-XSS-Protection', value: '0' },
