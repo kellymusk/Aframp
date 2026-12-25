@@ -1,17 +1,13 @@
 'use client'
 
-import ErrorLayout from '@/components/error/ErrorLayout'
+import ContextualError from '@/components/error/ContextualError'
 
-export default function GlobalError({ reset }: { reset: () => void }) {
-  return (
-    <ErrorLayout
-      status={500}
-      title="Something went wrong"
-      message="A server error occurred. Please try again."
-      actions={[
-        { label: 'Retry', onClick: reset },
-        { label: 'Home', href: '/' },
-      ]}
-    />
-  )
+export default function Error({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string }
+  reset: () => void
+}) {
+  return <ContextualError error={error} reset={reset} homeHref="/" />
 }

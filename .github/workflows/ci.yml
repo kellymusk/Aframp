@@ -1,69 +1,549 @@
 name: CI
 
 on:
-  pull_request:
+  push:
     branches: [main, develop]
+  pull_request:
+    branches: [main, develop, dev-frontend]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   code-quality:
     name: Code Quality
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Cache Docker layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/.buildx-cache
+          key: ${{ runner.os }}-buildx-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-buildx-
+
+      - name: Build test image
+        run: docker compose -f docker-compose.test.yml build
+        env:
+          BUILDKIT_INLINE_CACHE: 1
+
+      - name: Run Lint
+        run: docker compose -f docker-compose.test.yml run --rm aframp-lint
+
+      - name: Run TypeScript Check
+        run: docker compose -f docker-compose.test.yml run --rm aframp-typecheck
+
+      - name: Run Prettier Check
+        run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run format:check
+
+      # README's Environment Variables table is generated from the @tags in
+      # .env.example; fail if they drift apart (fix with `npm run docs:env`).
+      - name: Check env docs are in sync
+        run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run check:env-docs
+
+      - name: Run dead code check
+        run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run lint:deadcode
+
+  security:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
 
-      - name: ESLint
-        run: npm run lint
+      - name: npm audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
 
-      - name: Prettier Check
-        run: npm run format:check
+      - name: Snyk Security Scan
+        uses: snyk/actions/node@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
 
-      - name: TypeScript Check
-        run: npm run type-check
+      - name: Run OWASP scan
+        run: bash scripts/owasp-scan.sh
+        continue-on-error: true
+
+      - name: Run wallet deps audit
+        run: bash scripts/audit-wallet-deps.sh
+        continue-on-error: true
 
   test:
-    name: Tests
+    name: Tests & Coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Cache Docker layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/.buildx-cache
+          key: ${{ runner.os }}-buildx-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-buildx-
+
+      - name: Build test image
+        run: docker compose -f docker-compose.test.yml build
+        env:
+          BUILDKIT_INLINE_CACHE: 1
+
+      - name: Run tests with coverage
+        run: docker compose -f docker-compose.test.yml run --rm aframp-test
+
+      # The tests above ran inside the Docker image; the bundle build runs on
+      # the runner, so it needs its own Node and dependencies.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # docker-compose.test.yml mounts node_modules and .next as anonymous
+      # volumes inside the repo bind mount, which leaves root-owned empty
+      # directories in the checkout; clear them so npm can write.
+      - name: Install dependencies
+        run: |
+          sudo rm -rf node_modules .next
+          npm ci
+
+      # Persist Next.js's incremental build cache between runs so next build
+      # doesn't start cold ('No build cache found'). Keyed on the lockfile and
+      # the source that feeds the build; the restore-keys fall back to the
+      # newest cache for the same lockfile, then for this build flavor.
+      - name: Cache Next.js build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-nextjs-analyze-${{ hashFiles('package-lock.json') }}-${{ hashFiles('app/**', 'components/**', 'lib/**', 'hooks/**', 'styles/**', 'types/**', 'public/**', '*.ts', '*.mjs', '*.js', '*.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-analyze-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-nextjs-analyze-
+
+      - name: Check route bundle budget
+        run: |
+          npm run build:analyze
+          node scripts/check-bundle-budget.mjs
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./coverage/coverage-final.json
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
+          verbose: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: coverage
+          retention-days: 1
+
+      - name: Comment coverage on PR
+        if: github.event_name == 'pull_request'
+        # Fork PRs get a read-only token; the report is informational, so never fail on it.
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const coverage = JSON.parse(fs.readFileSync('./coverage/coverage-summary.json', 'utf8'));
+            const total = coverage.total;
+
+            const badge = (pct) => {
+              if (pct >= 80) return '🟢';
+              if (pct >= 70) return '🟡';
+              return '🔴';
+            };
+
+            const row = (label, metric) => `| ${label} | ${metric.pct}% | ${badge(metric.pct)} |`;
+
+            const comment = [
+              '## 📊 Coverage Report',
+              '',
+              '| Metric | Coverage | Status |',
+              '|--------|----------|--------|',
+              row('Lines', total.lines),
+              row('Statements', total.statements),
+              row('Functions', total.functions),
+              row('Branches', total.branches),
+              '',
+              '🟢 = Excellent (≥80%) | 🟡 = Good (≥70%) | 🔴 = Needs Improvement (<70%)',
+            ].join('\n');
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+  image-budget:
+    name: Image Size Budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests
-        run: npm test -- --watchAll=false
+      - name: Check image size budgets
+        run: node scripts/check-image-budget.mjs
+
+  pr-description:
+    name: PR Description Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require a filled-in Summary
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const body = context.payload.pull_request.body || ''
+            const match = body.match(/## Summary\s*([\s\S]*?)(?=\n##|\n---|$)/)
+            const summary = (match ? match[1] : '')
+              .replace(/<!--[\s\S]*?-->/g, '')
+              .replace(/^Closes #.*$/gim, '')
+              .trim()
+            if (summary.length < 15) {
+              core.setFailed(
+                "This PR's Summary section is empty or unedited from the template. " +
+                'Explain what the PR does and why before requesting review.'
+              )
+            }
+
+  diff-coverage:
+    name: Diff Coverage
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Cache Docker layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/.buildx-cache
+          key: ${{ runner.os }}-buildx-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-buildx-
+
+      - name: Build test image
+        run: docker compose -f docker-compose.test.yml build
+        env:
+          BUILDKIT_INLINE_CACHE: 1
+
+      - name: Run tests with coverage
+        run: docker compose -f docker-compose.test.yml run --rm aframp-test
+
+      # Runs on the runner, not in the test container: the check needs git and
+      # the repo history (fetch-depth: 0 above), which the Alpine image lacks.
+      # It reads ./coverage, which the container wrote through its volume mount.
+      - name: Require 80% coverage on changed files
+        run: |
+          node scripts/check-diff-coverage.js \
+            "${{ github.event.pull_request.base.sha }}" \
+            "${{ github.event.pull_request.head.sha }}"
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests
+        run: npm run test:e2e
 
   build:
-    name: Build
+    name: Build (Testnet)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [code-quality, test]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
+
+      # Persist Next.js's incremental build cache between runs so next build
+      # doesn't start cold ('No build cache found'). Keyed on the lockfile and
+      # the source that feeds the build; the restore-keys fall back to the
+      # newest cache for the same lockfile, then for this build flavor.
+      - name: Cache Next.js build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-nextjs-testnet-${{ hashFiles('package-lock.json') }}-${{ hashFiles('app/**', 'components/**', 'lib/**', 'hooks/**', 'styles/**', 'types/**', 'public/**', '*.ts', '*.mjs', '*.js', '*.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-testnet-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-nextjs-testnet-
 
       - name: Build production
         run: npm run build
         env:
-          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+          NEXT_API_URL: ${{ secrets.NEXT_API_URL }}
           NEXT_PUBLIC_STELLAR_NETWORK: TESTNET
+
+  # ── Mainnet build ──────────────────────────────────────────────────────────
+  # Runs only on pull requests that target the main branch so it does not add
+  # latency to develop-branch pushes while still blocking any PR that would
+  # break under production environment variables before it is merged.
+  #
+  # Why a second build job?
+  #   The testnet and mainnet builds differ in NEXT_PUBLIC_STELLAR_NETWORK and
+  #   potentially in issuer addresses and Horizon URLs embedded at build time.
+  #   A build that succeeds with TESTNET config can silently fail with MAINNET
+  #   config if, for example, a conditional import, a tree-shaken code-path, or
+  #   an env-var assertion is only exercised with the production value.
+  #   Running both builds on every PR-to-main catches those issues before they
+  #   reach the release pipeline.
+  build-mainnet:
+    name: Build (Mainnet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [code-quality, test]
+    # Only block PRs that are about to land on main — not develop pushes.
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Persist Next.js's incremental build cache between runs so next build
+      # doesn't start cold ('No build cache found'). Keyed on the lockfile and
+      # the source that feeds the build; the restore-keys fall back to the
+      # newest cache for the same lockfile, then for this build flavor.
+      - name: Cache Next.js build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-nextjs-mainnet-${{ hashFiles('package-lock.json') }}-${{ hashFiles('app/**', 'components/**', 'lib/**', 'hooks/**', 'styles/**', 'types/**', 'public/**', '*.ts', '*.mjs', '*.js', '*.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-mainnet-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-nextjs-mainnet-
+
+      - name: Build production (mainnet env)
+        run: npm run build
+        env:
+          NEXT_API_URL: ${{ secrets.NEXT_API_URL_MAINNET }}
+          NEXT_PUBLIC_STELLAR_NETWORK: MAINNET
+          # Stub issuer addresses mirror what the production backend configures.
+          # Use the real values via repository secrets in production; these
+          # stubs only need to be syntactically valid Stellar public keys so
+          # that any env-var assertions pass at build time.
+          NEXT_PUBLIC_CNGN_ISSUER: ${{ secrets.MAINNET_CNGN_ISSUER }}
+          NEXT_PUBLIC_USDC_ISSUER: ${{ secrets.MAINNET_USDC_ISSUER }}
+
+  # ── Production image ───────────────────────────────────────────────────────
+  # Every other job builds the app on the runner or uses Dockerfile.test, so a
+  # broken production Dockerfile (or scripts/healthcheck.js) would only show up
+  # on deploy. This job builds the real image, starts it and waits for Docker
+  # to report it healthy, using the HEALTHCHECK defined in the Dockerfile.
+  #
+  # The job always runs on pull requests so it always reports a status, but the
+  # build itself is skipped unless the PR touches Docker or app code.
+  docker-build:
+    name: Docker Build & Health Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Detect Docker or app code changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          matches=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -E \
+            '^(Dockerfile[^/]*|\.dockerignore|package(-lock)?\.json|next\.config\.mjs|proxy\.ts|tsconfig\.json|postcss\.config\.mjs|instrumentation(-client)?\.ts|sentry\.[a-z]+\.config\.ts|scripts/healthcheck\.js|\.github/workflows/ci\.yml|(app|components|hooks|lib|public|styles|types)/.*)$' \
+            || true)
+          if [ -n "$matches" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "Docker or app code changed:"
+            echo "$matches"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "No Docker or app code changes; skipping the image build."
+          fi
+
+      # NEXT_API_URL is baked into the /backend rewrite at build time. The URL
+      # only has to be valid: the health check never calls the backend.
+      - name: Build production image
+        if: steps.changes.outputs.relevant == 'true'
+        run: docker build --build-arg NEXT_API_URL=http://backend.invalid -t aframp-prod-check .
+
+      - name: Start container
+        if: steps.changes.outputs.relevant == 'true'
+        run: docker run -d --name aframp-prod-check aframp-prod-check
+
+      - name: Wait for the container to become healthy
+        if: steps.changes.outputs.relevant == 'true'
+        run: |
+          healthy=false
+          for i in $(seq 1 36); do
+            running=$(docker inspect --format '{{.State.Running}}' aframp-prod-check)
+            status=$(docker inspect --format '{{.State.Health.Status}}' aframp-prod-check)
+            echo "[$((i * 5))s] running=$running health=$status"
+            if [ "$status" = "healthy" ]; then
+              healthy=true
+              break
+            fi
+            if [ "$running" != "true" ] || [ "$status" = "unhealthy" ]; then
+              break
+            fi
+            sleep 5
+          done
+          if [ "$healthy" != "true" ]; then
+            echo "::error::The production image did not become healthy."
+            docker inspect --format '{{json .State.Health}}' aframp-prod-check
+            docker logs aframp-prod-check
+            exit 1
+          fi
+
+      - name: Remove container
+        if: always() && steps.changes.outputs.relevant == 'true'
+        run: docker rm -f aframp-prod-check
+
+  lighthouse:
+    name: Lighthouse CI (90+ all categories)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [build]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Persist Next.js's incremental build cache between runs so next build
+      # doesn't start cold ('No build cache found'). Keyed on the lockfile and
+      # the source that feeds the build; the restore-keys fall back to the
+      # newest cache for the same lockfile, then for this build flavor.
+      - name: Cache Next.js build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-nextjs-testnet-${{ hashFiles('package-lock.json') }}-${{ hashFiles('app/**', 'components/**', 'lib/**', 'hooks/**', 'styles/**', 'types/**', 'public/**', '*.ts', '*.mjs', '*.js', '*.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-testnet-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-nextjs-testnet-
+
+      - name: Build production
+        run: npm run build
+        env:
+          NEXT_API_URL: ${{ secrets.NEXT_API_URL }}
+          NEXT_PUBLIC_STELLAR_NETWORK: TESTNET
+
+      - name: Install Lighthouse CI
+        run: npm install -g @lhci/cli@0.14.0
+
+      # Not every ubuntu-latest image exposes Chrome where LHCI's launcher looks
+      # ("Chrome installation not found"), so install Playwright's Chromium and
+      # point LHCI at it explicitly.
+      - name: Install Chromium for Lighthouse
+        run: |
+          npx playwright install --with-deps chromium
+          echo "CHROME_PATH=$(node -e "console.log(require('@playwright/test').chromium.executablePath())")" >> "$GITHUB_ENV"
+
+      - name: Start server and run Lighthouse CI
+        run: |
+          echo "Using Chrome at $CHROME_PATH"
+          npm start &
+          SERVER_PID=$!
+          echo "Server PID: $SERVER_PID"
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3001 > /dev/null 2>&1 && echo "Server ready after ${i}s" && break
+            sleep 2
+          done
+          lhci autorun
+          lhci autorun --config=lighthouserc.mobile.json
+          kill $SERVER_PID 2>/dev/null || true
+        env:
+          LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
+
+      - name: Upload Lighthouse results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-results-${{ github.run_number }}
+          path: .lighthouseci/
+          retention-days: 30

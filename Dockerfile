@@ -1,7 +1,7 @@
 # Multi-stage build for optimized production image
 
 # Stage 1: Dependencies
-FROM node:18-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 
 # Copy package files
@@ -11,7 +11,7 @@ COPY package*.json ./
 RUN npm ci --only=production
 
 # Stage 2: Builder
-FROM node:18-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 
 # Copy package files and install all dependencies (including dev)
@@ -21,11 +21,16 @@ RUN npm ci
 # Copy source code
 COPY . .
 
+# The /backend proxy target is fixed when the app is built (next.config.mjs
+# rewrites), so it has to be passed at build time, not just at runtime:
+#   docker build --build-arg NEXT_API_URL=https://your-backend .
+ARG NEXT_API_URL
+
 # Build the application
 RUN npm run build
 
 # Stage 3: Runner
-FROM node:18-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 
 # Set to production
@@ -39,6 +44,7 @@ RUN adduser --system --uid 1001 nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/scripts/healthcheck.js ./healthcheck.js
 
 # Set correct permissions
 RUN chown -R nextjs:nodejs /app
@@ -54,8 +60,8 @@ ENV HOSTNAME="0.0.0.0"
 ENV PORT=3000
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:3000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["node", "healthcheck.js"]
 
 # Start the application
 CMD ["node", "server.js"]

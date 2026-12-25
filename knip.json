@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "next": true,
+  "entry": [
+    "public/sw.js",
+    "public/push-handler.js",
+    "scripts/healthcheck.js",
+    "scripts/lh-seed-session.cjs"
+  ]
+}

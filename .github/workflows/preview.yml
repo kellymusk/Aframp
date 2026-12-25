@@ -8,12 +8,22 @@ jobs:
   deploy-preview:
     name: Deploy Preview to Unique URL
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # `secrets` can't be used in a job-level `if` (GitHub rejects the whole
+    # workflow), so the token is exposed as env and each step checks it.
     if: github.event.action != 'closed'
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Skip if Vercel secrets not configured
+        if: env.VERCEL_TOKEN == ''
+        run: echo "⏭️ Vercel secrets not configured — skipping preview deployment"
 
       - name: Deploy to Vercel
-        uses: amondnet/vercel-action@v25
+        if: env.VERCEL_TOKEN != ''
+        uses: amondnet/vercel-action@de09aeac2ace6599ec9b11ef87558759a496bac4 # v42.3.0
         id: vercel-deploy
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
@@ -22,7 +32,8 @@ jobs:
           scope: ${{ secrets.VERCEL_ORG_ID }}
 
       - name: Comment preview link on PR
-        uses: actions/github-script@v7
+        if: env.VERCEL_TOKEN != '' && steps.vercel-deploy.outputs.preview-url != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             github.rest.issues.createComment({
@@ -35,15 +46,20 @@ jobs:
   cleanup-preview:
     name: Auto-delete Preview
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: github.event.action == 'closed'
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - name: Delete Vercel Preview
+        if: env.VERCEL_TOKEN != ''
         run: |
           curl -X DELETE "https://api.vercel.com/v13/deployments/${{ github.event.pull_request.head.sha }}" \
-            -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}"
+            -H "Authorization: Bearer $VERCEL_TOKEN" || true
 
       - name: Comment cleanup
-        uses: actions/github-script@v7
+        if: env.VERCEL_TOKEN != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             github.rest.issues.createComment({
@@ -52,4 +68,3 @@ jobs:
               repo: context.repo.repo,
               body: '🧹 Preview deployment deleted.'
             });
-
