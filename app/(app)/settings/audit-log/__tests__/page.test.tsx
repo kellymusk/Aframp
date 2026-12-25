@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AuditLogPage from '../page'
 import { api, ApiError, type AuditLogEvent } from '@/lib/api'
@@ -78,5 +78,36 @@ describe('AuditLogPage', () => {
     mockList.mockResolvedValue({ unexpected: true })
     render(<AuditLogPage />)
     expect(await screen.findByText(/No recent security events yet/)).toBeInTheDocument()
+  })
+
+  it('ignores an aborted load and stays on the loading state', async () => {
+    mockList.mockRejectedValue(new DOMException('The operation was aborted.', 'AbortError'))
+    render(<AuditLogPage />)
+
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Audit log coming soon')).not.toBeInTheDocument()
+  })
+
+  it('shows a generic error when the failure is not an Error instance', async () => {
+    mockList.mockRejectedValue('network down')
+    render(<AuditLogPage />)
+
+    expect(await screen.findByText('Could not load audit log')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+
+  it('renders events without an id using the timestamp or a fallback key', async () => {
+    const events = [
+      { created_at: '2026-11-21T10:00:00Z', event_type: 'email_changed' },
+      { event_type: 'api_key_revoked' },
+    ] as unknown as AuditLogEvent[]
+    mockList.mockResolvedValue(events)
+    render(<AuditLogPage />)
+
+    expect(await screen.findAllByText('email changed')).toHaveLength(2)
+    expect(screen.getAllByText('api key revoked')).toHaveLength(2)
+    expect(screen.getByText('Unknown time')).toBeInTheDocument()
   })
 })

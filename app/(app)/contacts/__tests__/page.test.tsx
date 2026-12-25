@@ -115,4 +115,56 @@ describe('ContactsPage', () => {
     render(<ContactsPage />)
     expect(await screen.findByText(/no contacts yet/i)).toBeInTheDocument()
   })
+
+  it('rejects a 56-character address that does not start with G', async () => {
+    const user = userEvent.setup()
+    render(<ContactsPage />)
+    await screen.findByText(/no contacts yet/i)
+
+    await addContact(user, 'Supplier', 'A'.repeat(56))
+
+    expect(
+      screen.getByText('Address must be a valid 56-character Stellar address starting with G.')
+    ).toBeInTheDocument()
+    expect(stored()).toEqual([])
+  })
+
+  it('keeps a new contact visible when saving to storage fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    const user = userEvent.setup()
+    render(<ContactsPage />)
+    await screen.findByText(/no contacts yet/i)
+
+    await addContact(user, 'Supplier', ADDRESS)
+
+    expect(screen.getByText('Supplier', { selector: 'p.font-bold' })).toBeInTheDocument()
+    expect(screen.getByText('Your contacts (1)')).toBeInTheDocument()
+  })
+
+  it('keeps other contacts unchanged when editing one', async () => {
+    const THIRD = 'G' + 'C'.repeat(55)
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        { id: '1', name: 'Supplier', address: ADDRESS, createdAt: '2026-10-02T09:00:00Z' },
+        { id: '2', name: 'Landlord', address: OTHER, createdAt: '2026-10-03T09:00:00Z' },
+      ])
+    )
+    const user = userEvent.setup()
+    render(<ContactsPage />)
+    expect(await screen.findByText('Supplier', { selector: 'p.font-bold' })).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+    await addContact(user, 'Main supplier', THIRD)
+
+    expect(screen.getByText('Main supplier', { selector: 'p.font-bold' })).toBeInTheDocument()
+    expect(screen.getByText('Landlord', { selector: 'p.font-bold' })).toBeInTheDocument()
+    expect(stored()).toEqual([
+      expect.objectContaining({ id: '1', name: 'Main supplier', address: THIRD }),
+      expect.objectContaining({ id: '2', name: 'Landlord', address: OTHER }),
+    ])
+  })
 })
