@@ -85,12 +85,8 @@ async function clearCookie(): Promise<void> {
   await fetch('/api/session', { method: 'DELETE' })
 }
 
-/**
- * #635: resolve after `promise` settles or after `ms`, whichever comes
- * first. Exported only for direct testing: both call sites in `signOut`
- * already `.catch(() => {})` their promise before passing it in, so the
- * reject branch below is unreachable through the component's public API.
- */
+/** #635: resolve after `promise` settles or after `ms`, whichever comes first. */
+/** Exported only for a direct unit test — both real call sites below `.catch()` their promise first. */
 export function withTimeout(promise: Promise<unknown>, ms: number): Promise<void> {
   return new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ms)

@@ -1,5 +1,6 @@
 import { renderHook, act, render, screen, waitFor } from '@testing-library/react'
 import { redirect } from 'next/navigation'
+import { mutate } from 'swr'
 import { api, type LoginResult, type Me, type OtpChallengeResponse } from '@/lib/api'
 import { SessionProvider, useSession, useAuthenticatedSession, withTimeout } from '../session-provider'
 
@@ -7,10 +8,11 @@ jest.mock('next/navigation', () => ({
   redirect: jest.fn(),
 }))
 
-const mockMutate = jest.fn()
 jest.mock('swr', () => ({
-  mutate: (...args: unknown[]) => mockMutate(...args),
+  mutate: jest.fn(),
 }))
+
+const mockMutate = mutate as jest.Mock
 
 let unauthorizedCallback: (() => void) | null = null
 
@@ -272,8 +274,9 @@ describe('SessionProvider', () => {
       expect(mockApi.logout).not.toHaveBeenCalled()
     })
 
-    it('clears the SWR cache without revalidating', async () => {
+    it('clears the SWR cache so the next signed-in user never sees stale page data', async () => {
       mockApi.logout.mockResolvedValue(undefined as never)
+      mockMutate.mockClear()
       const { result } = await renderSession(storedSession)
 
       await act(async () => {
@@ -281,8 +284,8 @@ describe('SessionProvider', () => {
       })
 
       expect(mockMutate).toHaveBeenCalledTimes(1)
-      const [matcher, data, opts] = mockMutate.mock.calls[0]
-      expect(matcher()).toBe(true)
+      const [keyMatcher, data, opts] = mockMutate.mock.calls[0]
+      expect(keyMatcher()).toBe(true)
       expect(data).toBeUndefined()
       expect(opts).toEqual({ revalidate: false })
     })
@@ -459,34 +462,30 @@ describe('SessionProvider', () => {
 })
 
 describe('withTimeout', () => {
-  beforeEach(() => {
+  it('resolves once the wrapped promise fulfills, before the timeout', async () => {
+    await expect(withTimeout(Promise.resolve('ignored'), 5000)).resolves.toBeUndefined()
+  })
+
+  it('resolves (does not reject) once the wrapped promise rejects, before the timeout', async () => {
+    // Both real call sites in signOut already `.catch()` their promise first, so
+    // this branch is otherwise unreachable through the component's public API.
+    await expect(withTimeout(Promise.reject(new Error('network')), 5000)).resolves.toBeUndefined()
+  })
+
+  it('resolves via the timeout when the wrapped promise never settles', async () => {
     jest.useFakeTimers()
-  })
+    const done = jest.fn()
+    withTimeout(new Promise<string>(() => {}), 5000).then(done)
 
-  afterEach(() => {
-    jest.useRealTimers()
-  })
-
-  it('resolves once the promise fulfills, before the timeout', async () => {
-    const promise = withTimeout(Promise.resolve('value'), 5000)
-    await expect(promise).resolves.toBeUndefined()
-  })
-
-  it('resolves once the promise rejects, before the timeout', async () => {
-    const promise = withTimeout(Promise.reject(new Error('boom')), 5000)
-    await expect(promise).resolves.toBeUndefined()
-  })
-
-  it('resolves on the timeout if the promise never settles', async () => {
-    let settled = false
-    const result = withTimeout(new Promise(() => {}), 5000).then(() => {
-      settled = true
+    expect(done).not.toHaveBeenCalled()
+    await act(async () => {
+      jest.advanceTimersByTime(5000)
+    })
+    await act(async () => {
+      await Promise.resolve()
     })
 
-    expect(settled).toBe(false)
-    jest.advanceTimersByTime(5000)
-    await result
-
-    expect(settled).toBe(true)
+    expect(done).toHaveBeenCalled()
+    jest.useRealTimers()
   })
 })

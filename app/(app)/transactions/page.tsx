@@ -18,11 +18,13 @@ import {
   searchRefunds,
 } from '@/lib/transaction-filters'
 import { useAuthenticatedSession } from '@/components/session-provider'
+import { formatDateTime } from '@/lib/format-date'
 import { PAYMENT_STATUS } from '@/lib/status'
-import { DebouncedSearchInput } from '@/components/transactions/debounced-search-input'
-import { TransactionList } from '@/components/transactions/transaction-list'
-import { RefundDialog } from '@/components/transactions/refund-dialog'
-import { ExportCsvButton } from '@/components/transactions/export-csv-button'
+import { downloadCsv, toCsv } from '@/lib/csv'
+
+const EXPLORER_BASE = `https://stellar.expert/explorer/${
+  process.env.NEXT_PUBLIC_STELLAR_NETWORK === 'PUBLIC' ? 'public' : 'testnet'
+}/tx`
 
 const STATUS_LABEL = PAYMENT_STATUS.label
 
@@ -289,11 +291,50 @@ export default function TransactionsPage() {
           </p>
         </div>
       ) : (
-        <TransactionList
-          payments={filteredPayments}
-          refundingId={refundingId}
-          onRefund={openRefundDialog}
-        />
+        <ul className="border-hairline mt-6 divide-y">
+          {filteredPayments.map((payment) => (
+            <li key={payment.id} className="flex items-center justify-between gap-3 py-3">
+              <div className="min-w-0 space-y-1">
+                <p className="text-base font-bold tabular-nums text-white">
+                  {formatStroops(payment.amount_stroops)} {payment.asset}
+                </p>
+                <p className="text-dim text-xs">
+                  {formatDateTime(payment.created_at)} ·{' '}
+                  <a
+                    href={`${EXPLORER_BASE}/${payment.tx_hash}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-bright underline underline-offset-2"
+                  >
+                    Receipt
+                  </a>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {payment.status === 'confirmed' && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-dim"
+                    onClick={() => openRefundDialog(payment)}
+                    disabled={refundingId === payment.id}
+                  >
+                    {refundingId === payment.id ? 'Refunding…' : 'Refund'}
+                  </Button>
+                )}
+                <Badge
+                  variant={PAYMENT_STATUS.variant[payment.status]}
+                  role="status"
+                  aria-live="polite"
+                  aria-label={`Payment status: ${STATUS_LABEL[payment.status] ?? payment.status}`}
+                >
+                  {STATUS_LABEL[payment.status] ?? payment.status}
+                </Badge>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
 
       <RefundDialog

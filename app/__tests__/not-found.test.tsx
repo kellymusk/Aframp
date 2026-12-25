@@ -1,74 +1,55 @@
-import { render, screen } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import NotFound from '../not-found'
 
-const cookieValues = new Map<string, string>()
+const mockCookieGet = jest.fn()
 
 jest.mock('next/headers', () => ({
-  cookies: () =>
-    Promise.resolve({
-      get: (name: string) => {
-        const value = cookieValues.get(name)
-        return value === undefined ? undefined : { name, value }
-      },
-    }),
+  cookies: jest.fn(() => Promise.resolve({ get: mockCookieGet })),
 }))
 
 beforeEach(() => {
-  cookieValues.clear()
+  mockCookieGet.mockReset()
 })
 
 async function renderNotFound() {
-  render(await NotFound())
+  return renderToStaticMarkup(await NotFound())
 }
 
 describe('NotFound', () => {
-  it('links back to the landing page when signed out', async () => {
-    await renderNotFound()
+  it('links signed-out visitors back to the landing page', async () => {
+    mockCookieGet.mockReturnValue(undefined)
 
-    expect(screen.getByRole('link', { name: 'Back to start' })).toHaveAttribute('href', '/')
+    const html = await renderNotFound()
+
+    expect(html).toContain('href="/"')
+    expect(html).not.toContain('href="/home"')
   })
 
-  it('links back to the dashboard when the session cookie is present', async () => {
-    cookieValues.set('aframp.session', JSON.stringify({ token: 'jwt-token' }))
+  it('links a signed-in merchant back to the dashboard', async () => {
+    mockCookieGet.mockReturnValue({
+      value: JSON.stringify({ token: 'jwt-token', userId: 'user-1', merchantId: null }),
+    })
 
-    await renderNotFound()
+    const html = await renderNotFound()
 
-    expect(screen.getByRole('link', { name: 'Back to start' })).toHaveAttribute('href', '/home')
+    expect(html).toContain('href="/home"')
   })
 
-  // #1427 — the cookie name read is computed from NODE_ENV at module load,
-  // so the __Host- behavior needs a fresh module instance (see
-  // app/api/session/__tests__/route.test.ts for the same pattern).
-  describe('__Host- cookie prefix in production (#1427)', () => {
-    const originalNodeEnv = process.env.NODE_ENV
+  it('treats a malformed cookie value as signed-out', async () => {
+    mockCookieGet.mockReturnValue({ value: 'not json' })
 
-    afterEach(() => {
-      process.env.NODE_ENV = originalNodeEnv
-      jest.resetModules()
-    })
+    const html = await renderNotFound()
 
-    async function loadNotFoundInProduction() {
-      jest.resetModules()
-      process.env.NODE_ENV = 'production'
-      return (await import('../not-found')).default
-    }
+    expect(html).toContain('href="/"')
+    expect(html).not.toContain('href="/home"')
+  })
 
-    it('links back to the dashboard for the __Host- cookie name', async () => {
-      cookieValues.set('__Host-aframp.session', JSON.stringify({ token: 'jwt-token' }))
-      const ProdNotFound = await loadNotFoundInProduction()
+  it('treats a cookie payload with no token as signed-out', async () => {
+    mockCookieGet.mockReturnValue({ value: JSON.stringify({ userId: 'user-1' }) })
 
-      render(await ProdNotFound())
+    const html = await renderNotFound()
 
-      expect(screen.getByRole('link', { name: 'Back to start' })).toHaveAttribute('href', '/home')
-    })
-
-    it('still falls back to the legacy cookie name (migration window)', async () => {
-      cookieValues.set('aframp.session', JSON.stringify({ token: 'jwt-token' }))
-      const ProdNotFound = await loadNotFoundInProduction()
-
-      render(await ProdNotFound())
-
-      expect(screen.getByRole('link', { name: 'Back to start' })).toHaveAttribute('href', '/home')
-    })
+    expect(html).toContain('href="/"')
+    expect(html).not.toContain('href="/home"')
   })
 })

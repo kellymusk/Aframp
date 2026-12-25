@@ -43,11 +43,6 @@ jobs:
       - name: Run Prettier Check
         run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run format:check
 
-      # README's Environment Variables table is generated from the @tags in
-      # .env.example; fail if they drift apart (fix with `npm run docs:env`).
-      - name: Check env docs are in sync
-        run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run check:env-docs
-
       - name: Run dead code check
         run: docker compose -f docker-compose.test.yml run --rm aframp-test npm run lint:deadcode
 

@@ -8,24 +8,14 @@ updates:
       day: 'monday'
       time: '09:00'
       timezone: 'Africa/Lagos'
-    open-pull-requests-limit: 10
     labels:
-      - 'dependencies'
+      - 'docker'
       - 'security'
-    assignees:
-      - 'kellymusk'
     commit-message:
-      prefix: 'fix'
-      prefix-development: 'chore'
+      prefix: 'chore'
       include: 'scope'
     groups:
-      stellar:
-        patterns:
-          - '@stellar/*'
-        update-types:
-          - 'minor'
-          - 'patch'
-      react:
+      docker-base-images:
         patterns:
           - 'react'
           - 'react-dom'
@@ -41,6 +31,7 @@ updates:
           - 'minor'
           - 'patch'
     ignore:
+      - dependency-name: '@nuxt/kit'
       - dependency-name: 'next'
         update-types: ['version-update:semver-major']
     allow:
@@ -58,13 +49,6 @@ updates:
     labels:
       - 'docker'
       - 'security'
-    commit-message:
-      prefix: 'chore'
-      include: 'scope'
-    groups:
-      docker-base-images:
-        patterns:
-          - '*'
 
   # Keeps the commit-SHA pins on every `uses:` line in .github/workflows
   # current. Dependabot understands `@<sha> # vX.Y.Z` and bumps both the SHA
