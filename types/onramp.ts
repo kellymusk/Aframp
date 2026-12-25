@@ -19,66 +19,6 @@ export type CrossRailAsset = 'cNGN' | 'USDC' | 'XLM'
  */
 export type CryptoAsset = CrossRailAsset | 'cKES' | 'cGHS'
 
-export type PaymentMethod = 'bank_transfer' | 'card' | 'mobile_money'
-export type OrderStatus =
-  | 'created'
-  | 'awaiting_payment'
-  | 'payment_received'
-  | 'minting'
-  | 'transferring'
-  | 'completed'
-  | 'failed'
-
-export interface ExchangeRateResult {
-  fiat: FiatCurrency
-  asset: CryptoAsset
-  rate: number
-  lastUpdated: number
-  source: 'coingecko' | 'cache'
-}
-
-export interface ExchangeRateState {
-  data: ExchangeRateResult | null
-  isLoading: boolean
-  error: string | null
-  countdown: number
-  warning: string | null
-}
-
-export interface FeeBreakdown {
-  processingFee: number
-  networkFee: number
-  totalFees: number
-  totalCost: number
-}
-
-export interface OnrampFormState {
-  amountInput: string
-  fiatCurrency: FiatCurrency
-  cryptoAsset: CryptoAsset
-  paymentMethod: PaymentMethod
-}
-
-export interface OnrampOrder {
-  id: string
-  createdAt: number
-  expiresAt: number
-  fiatCurrency: FiatCurrency
-  cryptoAsset: CryptoAsset
-  paymentMethod: PaymentMethod
-  /** Fiat amount the user is converting, in whole currency units (e.g. 1_000 = ₦1,000). */
-  amount: number
-  exchangeRate: number
-  /** Crypto amount minted, in whole asset units — `amount × exchangeRate`. */
-  cryptoAmount: number
-  fees: FeeBreakdown
-  walletAddress: string
-  status: OrderStatus
-  transactionHash?: string
-  completedAt?: number
-  referralCode?: string
-}
-
 /**
  * One row in a rendered transaction list. Unlike the order records, amounts
  * here are **preformatted display strings** (e.g. '₦1,000.00' / '25 USDC')
