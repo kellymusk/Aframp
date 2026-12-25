@@ -22,7 +22,7 @@ export default defineConfig({
       // Phone-sized viewport with touch, so layout regressions below the `lg`
       // breakpoint (e.g. a sidebar that never collapses) fail CI.
       name: 'mobile',
-      testMatch: /\.mobile\.spec\.ts$/,
+      testMatch: /\.spec\.ts$/,
       use: { ...devices['Pixel 5'] },
     },
   ],
